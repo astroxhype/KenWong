@@ -1535,7 +1535,7 @@ function createShaderProgram(gl, vertex, fragment) {
       else if(act.name==='handshake')setLamp(i,spectrumAt((t*.75+i/8)%1),1.24,1,beat(t,0,.28,1.85,2.51));
     }
   }
-  const acts={overclock:2.89,cloak:6.86,aware:3.15,repair:2.65,handshake:2.61,orbit:2.32,swell:2.32,cascade:2.32,draw:2.32,stamp:2.32,echo:2.32,knock:1.81,happy:1.85,dizzy:3.2,sneeze:2.48,shy:3.15,
+  const acts={overclock:2.89,cloak:6.86,aware:3.15,repair:2.65,handshake:2.61,orbit:2.32,swell:2.32,cascade:2.32,draw:2.32,stamp:2.32,echo:2.32,knock:1.81,love:2.65,happy:1.85,dizzy:3.2,sneeze:2.48,shy:3.15,
     nightmare:2.95,bored:2.62,copy:1.72,equalizer:2.42,
     return:1.78,escape:3.24,disco:6.4};
   const reactionArms=new Float32Array(8), expressionLED=new Float32Array(4);
@@ -2067,7 +2067,7 @@ function createShaderProgram(gl, vertex, fragment) {
       idleDone=true;react(chooseAntic(),now);return;
     }
     if(!held && !act && now-stareAt>=5000 && idle<9000){
-      stareAt=Infinity;idleDone=true;react(featureTurn++%2?'shy':'aware',now);
+      stareAt=Infinity;idleDone=true;react(['aware','shy','love'][featureTurn++%3],now);
     }
     if(!act && !held && !idleDone && idle>=4600 && idle<(openingID>=11?6400:5200) && stareAt===Infinity && !roamDuration && !hero && !nap && !waking){
       idleDone=true;react(chooseAntic(),now);
@@ -2093,6 +2093,17 @@ function createShaderProgram(gl, vertex, fragment) {
       f.focus*=1-env;
     }
     switch(name){
+      case 'love': {
+        const red = beat(t,0,.27,2.26,duration);
+        const cutout = beat(t,.39,.64,2.05,2.33);
+        expressionLED[0]=6;
+        expressionLED[1]=red;
+        expressionLED[3]=cutout;
+        look(0,0,red);
+        l[0]+=(1-l[0])*red;
+        l[1]+=(1-l[1])*red;
+        break;
+      }
       case 'happy':
         p[2]+=.2*sin(t*5)*env;p[1]-=.17*env;o[1]+=.042*env;
         r[1]=r[3]=env*(.6+.32*sin(11*t));break;
@@ -3712,6 +3723,16 @@ function createShaderProgram(gl, vertex, fragment) {
       return 1.-smoothstep(1.2,3.4+min(3.,px*750.),d);
     }
 
+    float heartCutout(vec2 slot,float timing,float blur){
+      vec2 p=(slot-vec2(0.,.002))/vec2(.040,.024);
+      float q=dot(p,p)-1.;
+      float f=q*q*q-p.x*p.x*p.y*p.y*p.y;
+      vec2 gradient=6.*p*q*q-vec2(2.*p.x*p.y*p.y*p.y,3.*p.x*p.x*p.y*p.y);
+      float distance=f/max(.20,length(gradient))*.030;
+      float grow=mix(-.020,.0,timing);
+      return timing*(1.-smoothstep(grow-blur,grow+blur,distance));
+    }
+
     vec3 lenses(vec3 metal, vec2 p, float pixel, bool showHousing, bool throughLens) {
       float side = sign(p.x);
       float open = p.x < 0. ? lids.x : lids.y;
@@ -3744,7 +3765,8 @@ function createShaderProgram(gl, vertex, fragment) {
       }
 
       float glyph=throughLens ? 0. : expressionLED.y;
-      if(glyph>0.) {
+      bool love=!throughLens && expressionLED.x==6.;
+      if(glyph>0. && !love) {
         lens=mix(lens,markDistance(vec2(q.x*side,q.y)),glyph);
       }
       float energy = smoothstep(.0,.31,open)*(.92+.65*charge);
@@ -3766,6 +3788,12 @@ function createShaderProgram(gl, vertex, fragment) {
       metal += core*energy*(1.-smoothstep(-pixel,pixel,lens))*(throughLens ? .82+.17*drive.x : 1.);
       metal += vec3(1.)*band*(throughLens ? 0. : .6)*energy*
         (1.-smoothstep(-pixel,pixel,lens));
+      if(love){
+        float fill=1.-smoothstep(-pixel,pixel,lens);
+        float hole=heartCutout(slot,expressionLED.w,max(pixel,.001));
+        vec3 red=vec3(.94,.18,.32);
+        metal=mix(metal,vec3(.028,.008,.015)+red*(1.-hole),fill*glyph);
+      }
       return metal;
     }
 
@@ -5349,7 +5377,7 @@ function createShaderProgram(gl, vertex, fragment) {
         const dx=Math.abs(pupilX)-(glasses ? .083 : .086)*(1-.22*faceState.focus)+corner;
         const dy=Math.abs(pupilY)-(glasses ? .012 : .031)*open+corner;
         let dist=Math.hypot(Math.max(dx,0),Math.max(dy,0))+Math.min(0,Math.max(dx,dy))-corner;
-        if (!glasses && expressionLED[1]>0) {
+        if (!glasses && expressionLED[1]>0 && expressionLED[0]!==6) {
           const x=left?u:-u;
           let glyph;
           if(expressionLED[0]===4){
@@ -5380,7 +5408,20 @@ function createShaderProgram(gl, vertex, fragment) {
             return true;
           }
         }
-        if(openingID>=11&&expressionLED[1]<.01){
+        if(!glasses && expressionLED[0]===6){
+          const x=pupilX/.040,y=(pupilY-.002)/.024;
+          const q=x*x+y*y-1;
+          const f=q*q*q-x*x*y*y*y;
+          const dx=6*x*q*q-2*x*y*y*y,dy=6*y*q*q-3*x*x*y*y;
+          const distance=f/Math.max(.20,Math.hypot(dx,dy))*.030;
+          const timing=expressionLED[3],grow=-.020*(1-timing);
+          const hole=timing*(1-ramp(distance,grow-.001,grow+.001));
+          const fill=1-ramp(dist,-.0006,.002);
+          const amount=fill*expressionLED[1];
+          redEdge=redEdge*(1-amount)+(7+240*(1-hole))*amount;
+          greenEdge=greenEdge*(1-amount)+(2+45*(1-hole))*amount;
+          blueEdge=blueEdge*(1-amount)+(4+82*(1-hole))*amount;
+        }else if(openingID>=11&&expressionLED[1]<.01){
           const aura=Math.exp(-Math.max(0,dist)*31),fill=1-ramp(dist,0,.006);
           const glow=energy*(fill+.29*aura*(1-fill)),fade=(1-fill)*(1-.87*aura*Math.min(1,energy));
           redEdge=redEdge*fade+glow*(openingID===11?10:255);
@@ -5892,8 +5933,16 @@ function createShaderProgram(gl, vertex, fragment) {
 
   // Number keys address the same arm controls used by clicks and gestures.
   bloom.addEventListener('keydown',event=>{
-    if(!/^[1-8]$/.test(event.key)||event.repeat||event.ctrlKey||event.altKey||event.metaKey||
+    if(event.repeat||event.ctrlKey||event.altKey||event.metaKey||
        reduce.matches||dj||outro||hero||flight.active||held)return;
+    if(event.key.toLowerCase()==='l'){
+      event.preventDefault();
+      const now=performance.now();
+      noteInput(now);
+      react('love',now);
+      return;
+    }
+    if(!/^[1-8]$/.test(event.key))return;
     event.preventDefault();
     const now=performance.now(),arm=Number(event.key)-1;
     noteInput(now);
