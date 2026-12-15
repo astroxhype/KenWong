@@ -4173,7 +4173,7 @@ function createShaderProgram(gl, vertex, fragment) {
       float d = length(max(q,0.)) + min(max(q.x,q.y),0.);
       return (1. - smoothstep(-blur,blur,d)) * smoothstep(.25,.6,dot(light,r));
     }
-    // Composite the luminous eye contours directly onto the shell.
+    // Two recessed lenses. The lit portion slides inside the dark housing.
     float monogram(vec2 p,float px){
       vec2 q=p*1000.;
       float d=100.;
@@ -4202,7 +4202,7 @@ function createShaderProgram(gl, vertex, fragment) {
       return -1.;
     }
 
-    vec3 lenses(vec3 metal, vec2 p, float pixel, bool throughLens) {
+    vec3 lenses(vec3 metal, vec2 p, float pixel, bool showHousing, bool throughLens) {
       float side = sign(p.x);
       float open = p.x < 0. ? lids.x : lids.y;
       vec2 q = vec2(abs(p.x)-.173,p.y-.112);
@@ -4214,14 +4214,12 @@ function createShaderProgram(gl, vertex, fragment) {
         q.y -= .15*q.x;
         q.x -= .38*q.y;
       }
-      // Keep chrome outside the physical panel independent of the LED pattern.
-      vec3 shellColor=metal;
-      vec2 frame=abs(q)-vec2(.095,.036);
-      float panelDistance=length(max(frame,0.))+min(max(frame.x,frame.y),0.)-.018;
-      float panel=1.-smoothstep(-pixel,pixel,panelDistance);
-      if(!throughLens && openingID<11){
-        if(panel<=0.)return shellColor;
-        metal=vec3(.012,.014,.019);
+      vec2 cut = abs(q)-vec2(.095,.036);
+      float housingD = length(max(cut,0.))+min(max(cut.x,cut.y),0.)-.018;
+      float edge = 1.-smoothstep(.0,.011,abs(housingD));
+      if (showHousing && openingID<11) {
+        metal += vec3(.27,.28,.31)*edge*smoothstep(.01,.044,-q.y);
+        metal = mix(metal,vec3(.012,.014,.019),1.-smoothstep(-pixel,pixel,housingD));
       }
       vec2 slot = q - vec2(side*.029*gaze.x,.016*gaze.y)*(throughLens ? .5 : 1.);
       float startWidth=side<0.?eyeStart.x:eyeStart.y;
@@ -4241,7 +4239,7 @@ function createShaderProgram(gl, vertex, fragment) {
         float age=expressionLED.w-(side>0. ? .058 : 0.);
         float amount=smoothstep(0.,.32,age)*(1.-smoothstep(1.35,2.,age));
         float cutDistance=visorDistance(int(expressionLED.x)-6,slot.x/.086,slot.y/.031,side<0.);
-        lens=mix(lens,max(lens,.031*cutDistance),amount*(1.-smoothstep(.025,.078,lens)));
+        lens=mix(lens,max(lens,.031*cutDistance),amount);
       }
       float glyph=throughLens ? 0. : expressionLED.y;
       if(glyph>0.) {
@@ -4255,7 +4253,7 @@ function createShaderProgram(gl, vertex, fragment) {
       float band = exp(-delta*delta);
       vec3 ink=mix(pigment,vec3(.08,1.,.44),glyph*step(2.5,expressionLED.x)*(1.-step(3.5,expressionLED.x)));
       core=mix(core,ink,glyph*.83);
-      if(openingID>=11 && expressionLED.y<.01){
+      if((showHousing || throughLens) && openingID>=11 && expressionLED.y<.01){
         vec3 dye=openingID==11?vec3(.04,.94,1.):vec3(1.,.015,.083);
         float aura=exp(-max(0.,lens)*31.);
         metal*=1.-.87*aura*min(1.,energy);
@@ -4266,7 +4264,6 @@ function createShaderProgram(gl, vertex, fragment) {
       metal += core*energy*(1.-smoothstep(-pixel,pixel,lens))*(throughLens ? .82+.17*drive.x : 1.);
       metal += vec3(1.)*band*(throughLens ? 0. : .6)*energy*
         (1.-smoothstep(-pixel,pixel,lens));
-      if(!throughLens && openingID<11)return mix(shellColor,metal,panel);
       return metal;
     }
 
@@ -4387,7 +4384,7 @@ function createShaderProgram(gl, vertex, fragment) {
         lensColor += steel*(.2*edge+.39*bevel)*(.3+.7*vertical);
         lensColor += reflection*(.07+.18*drive.x)*(.7*edge+light+.7*rim);
         vec2 eyePoint = local.xy-gaze*vec2(.019,.024);
-        lensColor += lenses(vec3(0.),eyePoint,pixel,true);
+        lensColor += lenses(vec3(0.),eyePoint,pixel,false,true);
         float scale = mix(1.7,1.,hud.x);
         float brackets = max(hudCorners(eyePoint-vec2(-.173,.112),scale,pixel),
           hudCorners(eyePoint-vec2(.173,.112),scale,pixel));
@@ -4707,7 +4704,7 @@ function createShaderProgram(gl, vertex, fragment) {
       }
       if (local.z > .21) {
 
-        vec3 eyes = lenses(base,local.xy-gaze*vec2(.039,.037),pixel,false);
+        vec3 eyes = lenses(base,local.xy-gaze*vec2(.039,.037),pixel,true,false);
         base = mix(eyes,base,shadow*smoothstep(.6,.98,visor));
       }
       float noise = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.00583))));
@@ -5913,19 +5910,7 @@ function createShaderProgram(gl, vertex, fragment) {
         if (glasses) {
           v -= .15*u;
           u -= .38*v;
-        }
-        const frameX=Math.abs(u)-.095,frameY=Math.abs(v)-.036;
-        const panelDistance=Math.hypot(Math.max(0,frameX),Math.max(0,frameY))
-          +Math.min(0,Math.max(frameX,frameY))-.018;
-        const panel=glasses || openingID>=11 ? 1 : 1-ramp(panelDistance,-.003,.003);
-        if(!glasses && openingID<11){
-          steel+=(4*reveal-steel)*panel;
-          light*=1-panel;
-          white*=1-panel;
-          redEdge*=1-panel;
-          greenEdge*=1-panel;
-          blueEdge*=1-panel;
-        }
+        } else if (openingID<11 && Math.abs(u)<.11 && Math.abs(v)<.052) steel = 4*reveal;
         const open = faceState.lids[left ? 0 : 1];
         const pupilX = (u-(left ? -1 : 1)*(glasses ? .0145 : .029)*gx)/eyeStart[left?0:1];
         const pupilY = v-gy*(glasses ? .008 : .016);
@@ -5937,7 +5922,7 @@ function createShaderProgram(gl, vertex, fragment) {
           const age=expressionLED[3]-(left?0:.058);
           const amount=beat(age,0,.32,1.35,2);
           const cutDistance=visorDistance(expressionLED[0]-6,pupilX/.086,pupilY/.031,left);
-          dist+=amount*(1-ramp(dist,.025,.078))*Math.max(0,.031*cutDistance-dist);
+          dist+=amount*Math.max(0,.031*cutDistance-dist);
         }
         if (!glasses && expressionLED[1]>0) {
           const x=left?u:-u;
@@ -5962,7 +5947,7 @@ function createShaderProgram(gl, vertex, fragment) {
           dist+=(glyph-dist)*expressionLED[1];
         }
         if (glasses) dist = Math.max(dist,.005-Math.abs(pupilX-.049-.46*pupilY));
-        const energy = panel*faceState.power*eyeStart[left?2:3]*Math.min(1,open*3)*(glasses ? .82+.17*drive[0] : 1);
+        const energy = faceState.power*eyeStart[left?2:3]*Math.min(1,open*3)*(glasses ? .82+.17*drive[0] : 1);
         if(!glasses && expressionLED[0]===3){
           const green=energy*expressionLED[1]*(1-ramp(dist,0,.012));
           if(green>.5){
