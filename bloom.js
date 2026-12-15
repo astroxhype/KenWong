@@ -2277,18 +2277,22 @@ function createShaderProgram(gl, vertex, fragment) {
     const dx=roamTarget-roamX,dy=roamTargetY-roamY;
     const gap=Math.hypot(dx,dy);
     const speed=Math.max(100,Math.max(span,depth)*(.25+.25*energy));
-    const desired=gap?Math.min(speed,Math.sqrt(6*speed*gap))/gap:0;
-    const ease=1-Math.exp(-dt*11);
+    // Ease into the target proportionally within the final few pixels.
+    const desired=gap?Math.min(speed,gap*3.7)/gap:0;
+    const ease=1-Math.exp(-dt*15);
     roamVelocity+=(dx*desired-roamVelocity)*ease;
     roamVelocityY+=(dy*desired-roamVelocityY)*ease;
     const oldX=roamX,oldY=roamY;
-    roamX=clamp(roamX+roamVelocity*dt,left,right);
-    roamY=clamp(roamY+roamVelocityY*dt,top,bottom);
+    const stepX=roamVelocity*dt,stepY=roamVelocityY*dt;
+    roamX=clamp(roamX+(Math.sign(stepX)===Math.sign(dx)&&Math.abs(stepX)>Math.abs(dx)?dx:stepX),left,right);
+    roamY=clamp(roamY+(Math.sign(stepY)===Math.sign(dy)&&Math.abs(stepY)>Math.abs(dy)?dy:stepY),top,bottom);
+    if(roamX===roamTarget)roamVelocity=0;
+    if(roamY===roamTargetY)roamVelocityY=0;
     distanceWalked+=Math.hypot(roamX-oldX,roamY-oldY);
     const velocity=Math.hypot(roamVelocity,roamVelocityY);
     roamStride=Math.min(1,velocity/speed);
     roamHeading=velocity?roamVelocity/velocity:0;
-    if(gap<3&&velocity<speed*.16){
+    if(gap<.7&&velocity<4){
       roamX=roamTarget;
       roamY=roamTargetY;
       roamDuration=0;
@@ -2297,7 +2301,7 @@ function createShaderProgram(gl, vertex, fragment) {
         idleDone=true;
         react(chooseAntic(),now);
       }
-      nextRoam=now+(returningHome?7300+Math.random()*5000:1200+Math.random()*900);
+      nextRoam=now+(returningHome?7300+Math.random()*5000:7400+Math.random()*2400);
     }
   }
 
@@ -6152,7 +6156,7 @@ function createShaderProgram(gl, vertex, fragment) {
     if(event?.type==='pointerup' && grip.rotate && spinDistance>bloom.clientWidth*1.72 && releasedAt-spinAt<450) react('dizzy',releasedAt);
     if(dragged&&!grip.rotate){
       grip.dropped=releasedAt;
-      nextRoam=releasedAt+4200;
+      nextRoam=releasedAt+10000;
       noteInput(releasedAt);
       disturb(contact[0],contact[1],-.36);
     }
