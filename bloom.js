@@ -670,11 +670,12 @@ function createShaderProgram(gl, vertex, fragment) {
     const arc=4*glide*(1-glide);
     const x=hero.x*(1-glide)+(fluid?hero.lift*.47*arc*Math.cos(4*glide):0);
     const y=hero.y*(1-glide)-hero.lift*arc*(ink?.17:fluid?1.26:1);
-    // Hold the close-up through the gaze change, then rack back into the wide shot.
-    const close=1-ramp(t,1.13,1.86);
-    cameraDistance=3.6-1.38*close;
-    const scale=(1+(hero.scale-1)*(1-glide))*(1+1.27*close+.14*beat(t,.39,1.10,1.18,1.57));
-    modelScale=.71+.12*ramp(t,2.22,2.85);
+    // Zoom in projection space so the eye stays sharp at the closest focal length.
+    const track=ramp(t,.18,.89);
+    const pullback=ramp(t,1.02,1.85);
+    cameraDistance=2.85+.75*pullback;
+    const scale=(1+(hero.scale-1)*(1-glide))*(1+.06*arc);
+    modelScale=.71+.12*ramp(t,2.22,2.85)+(1-pullback)*(1.63+2.57*(1-track));
     const surface=canvas.hidden ? softwareCanvas : canvas;
     const pull=fluid?.076*beat(t,.52,.86,.9,1.32)-.052*beat(t,1.33,1.52,1.57,1.94):0;
     const bank=ink?-.085*beat(t,.44,.58,.99,1.18)+.063*beat(t,1.61,1.69,1.77,2.04):0;
@@ -747,17 +748,25 @@ function createShaderProgram(gl, vertex, fragment) {
     applyStartupPose();
     if(!hero)return;
     const t=bootAge;
-    const hold=1-ramp(t,1.30,1.92);
-    const turn=beat(t,.32,.94,1.09,1.53);
+    const hold=1-ramp(t,1.02,1.77);
+    const track=ramp(t,.18,.89);
     const side=openingID%2?-1:1;
     const f=faceState;
-    f.tilt[0]+=(side*.48*turn-f.tilt[0])*hold;
-    f.tilt[1]+=(.14*turn-f.tilt[1])*hold;
-    f.tilt[2]*=1-hold;
-    f.gaze[0]+=(-side*.76*turn-f.gaze[0])*hold;
+    const bank=side*.19*(1-track);
+    f.tilt[0]*=1-hold;
+    f.tilt[1]*=1-hold;
+    f.tilt[2]+=(bank-f.tilt[2])*hold;
+    f.gaze[0]*=1-hold;
     f.gaze[1]*=1-hold;
-    for(let i=0;i<2;i++)f.lids[i]+=(bootEyes*(1-.53*turn)-f.lids[i])*hold;
-    const kick=introImpulse(t-1.48);
+    const anchor=side*.173*(1-track);
+    const zoom=modelScale/(1-.35/cameraDistance);
+    const focusX=anchor*Math.cos(bank)-.112*Math.sin(bank);
+    const focusY=anchor*Math.sin(bank)+.112*Math.cos(bank);
+    f.offset[0]+=(-zoom*focusX-f.offset[0])*hold;
+    f.offset[1]+=(.088-zoom*focusY-f.offset[1])*hold;
+    const aperture=.66+.34*ramp(t,.12,.48)-.52*beat(t,.78,.98,1.04,1.29);
+    for(let i=0;i<2;i++)f.lids[i]+=(bootEyes*aperture-f.lids[i])*hold;
+    const kick=introImpulse(t-1.14);
     const landing=introImpulse(bootAge-2.54);
     faceState.tilt[1]+=.105*kick-.082*landing;
     faceState.offset[1]-=.052*landing;
@@ -4321,20 +4330,18 @@ function createShaderProgram(gl, vertex, fragment) {
           edgeB*bell(gap+.086,.023)*(.31+rim);
       }
       // A narrow strip light bends around the curved shell and splits at bevels.
-      if(introTime>0. && introTime<1.97){
-        float track=smoothstep(.38,1.55,introTime);
-        float release=smoothstep(1.26,1.97,introTime);
-        float shutter=smoothstep(.26,.62,introTime);
+      if(introTime>0. && introTime<1.95){
+        float track=smoothstep(.12,1.40,introTime);
+        float wide=smoothstep(1.12,1.95,introTime);
         vec3 ray=reflect(vec3(0.,0.,-1.),N);
-        float strip=ray.x+.21*ray.y+.35*local.x+1.48-2.96*track;
-        float edge=pow(1.-clamp(N.z,0.,1.),3.);
-        vec3 tint=mix(edgeA,edgeB,smoothstep(-.74,.74,local.x));
-        vec3 key=mix(tint,vec3(1.),.48);
-        float glint=bell(strip,.037)+.24*bell(strip,.21);
-        float cut=bell(local.y-.19*local.x-.92+1.84*track,.054);
-        vec3 silhouette=tint*edge*(.23+.39*track)+key*glint*(.26+.65*edge);
-        silhouette+=cut*(.11+edge)*tint;
-        base=mix(shutter*silhouette,base,release);
+        float strip=ray.x-.38*ray.y+.42*local.x+1.62-3.24*track;
+        float edge=pow(1.-clamp(N.z,0.,1.),2.);
+        vec3 tint=mix(edgeA,edgeB,smoothstep(-.38,.38,local.x));
+        float glint=.68*bell(strip,.026)+.19*bell(strip,.18)+.23*bell(strip-.094,.014);
+        float iris=bell(length(local.xy)-.28-.87*smoothstep(1.08,1.76,introTime),.045);
+        vec3 studio=tint*(.055+.53*edge+iris*smoothstep(1.08,1.26,introTime));
+        studio+=mix(tint,vec3(1.),.61)*glint*(.38+edge);
+        base=mix(studio*smoothstep(.04,.35,introTime),base,wide);
       }
       if (local.z > .21) {
 
@@ -5551,15 +5558,15 @@ function createShaderProgram(gl, vertex, fragment) {
         for(let ch=0;ch<3;ch++) pixels[index+ch]+=(6+18*sky)*(.5+.5*Math.cos(hue+ch*2.094));
       }
       if(hero && bootAge<1.97 && !glasses){
-        const track=ramp(bootAge,.38,1.55);
+        const track=ramp(bootAge,.12,1.4);
         const eye=part?0:bell((Math.abs(x)-.173)/.15,1)*bell(y-.112,.065);
-        const release=Math.max(ramp(bootAge,1.26,1.97),Math.min(1,eye*2));
-        const strip=2*nx*nz+.42*ny*nz+.35*x+1.48-2.96*track;
+        const release=Math.max(ramp(bootAge,1.12,1.95),Math.min(1,eye*2));
+        const strip=2*nx*nz-.76*ny*nz+.42*x+1.62-3.24*track;
         const glint=bell(strip,.037)+.24*bell(strip,.21);
         const edge=(1-Math.min(1,Math.abs(nz)))**3;
         for(let c=0;c<3;c++){
           const tint=openingColors[c]+(openingColors[c+3]-openingColors[c])*ramp(x,-.74,.74);
-          const beam=tint*edge*(.23+.39*track)+(.52*tint+.48)*glint*(.26+.65*edge);
+          const beam=tint*(.055+.53*edge+bell(Math.hypot(x,y)-.28-.87*ramp(bootAge,1.08,1.76),.045)*ramp(bootAge,1.08,1.26))+(.52*tint+.48)*glint*(.26+.65*edge);
           pixels[index+c]=release*pixels[index+c]+(1-release)*255*ramp(bootAge,.26,.62)*beam;
         }
       }
