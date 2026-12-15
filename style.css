@@ -186,7 +186,7 @@ section h2 {
   width: var(--size);
   height: var(--size);
   position: fixed;
-  --perch:calc(var(--size) * -.14);
+  --perch:calc(var(--size) * -.24);
   right:var(--perch);
   bottom:var(--perch);
   overflow: visible;

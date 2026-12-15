@@ -2294,7 +2294,7 @@ function createShaderProgram(gl, vertex, fragment) {
     const height=bloom.clientHeight||width;
     const dockX=bloom.offsetLeft??innerWidth-width;
     const dockY=bloom.offsetTop??innerHeight-height;
-    const inset=-width*.14;
+    const inset=-width*.24;
     const left=x+inset-dockX;
     const bottom=Math.max(y-dockY,y+h-height-inset-dockY);
     const signatureBottom=document.querySelector('.signature')?.getBoundingClientRect().bottom??y;
@@ -5768,8 +5768,8 @@ function createShaderProgram(gl, vertex, fragment) {
     const viewportY=viewport?.offsetTop??0;
     const left=Math.max(0,viewportX-box.left);
     const top=Math.max(0,viewportY-box.top);
-    const right=Math.min(size,viewportX+(viewport?.width??innerWidth)-box.left+size*.14);
-    const bottom=Math.min(size,viewportY+(viewport?.height??innerHeight)-box.top+size*.14);
+    const right=Math.min(size,viewportX+(viewport?.width??innerWidth)-box.left+size*.24);
+    const bottom=Math.min(size,viewportY+(viewport?.height??innerHeight)-box.top+size*.24);
     const margin=6;
     if(right-left<=2*margin || bottom-top<=2*margin)return;
     const r=rotation;
