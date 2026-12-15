@@ -327,7 +327,7 @@ section h2 {
 }
 
 @media (max-width: 700px) {
-  :root { --size: min(80vw, 350px); }
+  :root { --size: min(96vw, 420px); }
   main { padding-block: clamp(34px, 6svh, 68px) calc(var(--size) * .68); }
   .intro p { font-size: 16px; }
   h1 { font-size: 23px; }
@@ -340,7 +340,7 @@ section h2 {
   main { width: calc(100% - 36px); }
 }
 @media (max-width: 700px) and (max-height: 730px) {
-  :root { --size: min(76vw, 290px, 46svh); }
+  :root { --size: min(92vw, 350px, 55svh); }
   main { padding-block: 26px calc(var(--size) * .68); }
   .intro { margin-top: 12px; }
   section { margin-top: 21px; }
