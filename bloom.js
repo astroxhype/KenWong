@@ -689,7 +689,13 @@ function createShaderProgram(gl, vertex, fragment) {
     bootStart=-Infinity;bootAge=4;bootEyes=shellReveal=1;modelScale=.83;
     if(!hero)return;
     hero=null;
-    bloom.classList.remove('on-stage');
+    bloom.classList.remove('on-stage','corner-perch');
+    if(!reduce.matches && !previewCue){
+      cornerExitAt=performance.now()+3000;
+      roamX=bloom.clientWidth*.12;
+      roamY=bloom.clientWidth*.34;
+      bloom.style.translate=roamX+'px '+roamY+'px';
+    }
     canvas.style.transform='';
     if(softwareCanvas)softwareCanvas.style.transform='';
     if(paint){
@@ -719,18 +725,21 @@ function createShaderProgram(gl, vertex, fragment) {
     surface.style.transform=u===1?'':'translate3d('+x+'px,'+y+'px,0) rotate('+bank+'rad) scale('+scale*(1+pull)+','+scale/(1+pull)+')';
   }
   let openingPrepared=false;
-  let cornerPerch=false;
-  window.addEventListener('openingend',()=>{
-    if(!cornerPerch)return;
-    window.setTimeout(()=>{
-      bloom.classList.add('leaving-perch');
-      window.setTimeout(()=>{
-        cornerPerch=false;
-        bloom.classList.remove('corner-perch','leaving-perch');
-        restart();
-      },720);
-    },3000);
-  },{once:true});
+  let cornerExitAt=Infinity;
+  function leaveCorner(now){
+    if(!Number.isFinite(cornerExitAt))return false;
+    if(held || dj || act || reduce.matches || previewCue){
+      cornerExitAt=Infinity;
+      return false;
+    }
+    const t=Math.max(0,Math.min(1,(now-cornerExitAt)/1750));
+    const remaining=1-t*t*t*(10+t*(-15+6*t));
+    const size=bloom.clientWidth;
+    roamX=Math.min(roamBounds.right,Math.max(roamBounds.left,size*.12*remaining*remaining));
+    roamY=Math.min(roamBounds.bottom,Math.max(roamBounds.top,size*.34*remaining));
+    if(t===1)cornerExitAt=Infinity;
+    return true;
+  }
   window.addEventListener('ken-prepare',()=>{
     openingPrepared=true;
     activate();
@@ -739,7 +748,6 @@ function createShaderProgram(gl, vertex, fragment) {
   },{once:true});
   window.addEventListener('ken-start',event=>{
     if(reduce.matches || dj || held)return;
-    cornerPerch=true;
     bloom.classList.add('on-stage','corner-perch');
     if(!openingPrepared)pickOpening();
     openingPrepared=false;
@@ -2217,7 +2225,7 @@ function createShaderProgram(gl, vertex, fragment) {
   let roamStride=0, roamHeading=0, roamArrival=false, returningHome=false;
   let lastRoamFrame=0, distanceWalked=0;
   function nearBottomDock(){
-    return roamY>=roamBounds.bottom-bloom.clientWidth*.28;
+    return roamY>=roamBounds.bottom-bloom.clientWidth*.62;
   }
 
   function updateRoamBounds(){
@@ -2232,7 +2240,7 @@ function createShaderProgram(gl, vertex, fragment) {
     const bottom=Math.max(y-dockY,y+h-height-dockY);
     const signatureBottom=document.querySelector('.signature')?.getBoundingClientRect().bottom??y;
     const top=Math.min(bottom,Math.max(y,signatureBottom+8)-dockY);
-    roamBounds={left,right:Math.max(left,x+w-width-dockX),top,bottom};
+    roamBounds={left,right:Math.max(left,x+w-width-dockX+width*.12),top,bottom:bottom+height*.34};
   }
 
   function updateRoaming(now){
@@ -2245,6 +2253,7 @@ function createShaderProgram(gl, vertex, fragment) {
     roamX=clamp(roamX,left,right);
     roamY=clamp(roamY,top,bottom);
     roamStride=0;
+    if(leaveCorner(now))return;
     if(document.hidden||reduce.matches||dj||outro||hero||flight.active||held||nap||waking){
       roamDuration=0;
       roamVelocity=roamVelocityY=0;
@@ -2267,7 +2276,7 @@ function createShaderProgram(gl, vertex, fragment) {
       returningHome=Math.hypot(roamX-homeX,roamY-homeY)>4;
       if(!returningHome&&quiet>6400)return;
       const direction=homeX-left>=right-homeX?-1:1;
-      roamTarget=returningHome?homeX:homeX+direction*span*(.42+.47*Math.random());
+      roamTarget=returningHome?homeX:homeX+direction*Math.max(homeX-left,right-homeX)*(.12+.82*Math.random());
       roamTargetY=returningHome?homeY:homeY-(homeY-top)*(.15+.44*Math.random());
       roamDuration=1;
       roamArrival=!returningHome&&Math.random()<.25;
@@ -2279,7 +2288,7 @@ function createShaderProgram(gl, vertex, fragment) {
     const speed=Math.max(100,Math.max(span,depth)*(.25+.25*energy));
     // Ease into the target proportionally within the final few pixels.
     const desired=gap?Math.min(speed,gap*3.7)/gap:0;
-    const ease=1-Math.exp(-dt*15);
+    const ease=1-Math.exp(-dt*7);
     roamVelocity+=(dx*desired-roamVelocity)*ease;
     roamVelocityY+=(dy*desired-roamVelocityY)*ease;
     const oldX=roamX,oldY=roamY;
@@ -5735,7 +5744,7 @@ function createShaderProgram(gl, vertex, fragment) {
   }
 
   function keepMascotInFrame(){
-    if(hero || wideStage || cornerPerch)return;
+    if(hero || wideStage)return;
     const box=bloom.getBoundingClientRect();
     const size=box.width;
     if(!size)return;
@@ -5744,8 +5753,8 @@ function createShaderProgram(gl, vertex, fragment) {
     const viewportY=viewport?.offsetTop??0;
     const left=Math.max(0,viewportX-box.left);
     const top=Math.max(0,viewportY-box.top);
-    const right=Math.min(size,viewportX+(viewport?.width??innerWidth)-box.left);
-    const bottom=Math.min(size,viewportY+(viewport?.height??innerHeight)-box.top);
+    const right=Math.min(size,viewportX+(viewport?.width??innerWidth)-box.left+Math.max(0,roamX));
+    const bottom=Math.min(size,viewportY+(viewport?.height??innerHeight)-box.top+Math.max(0,roamY));
     const margin=6;
     if(right-left<=2*margin || bottom-top<=2*margin)return;
     const r=rotation;

@@ -530,10 +530,7 @@ main :is(a,button) {position:relative;z-index:5}
 /* The opening lands partway beyond the right edge, then returns to its dock. */
 @media (prefers-reduced-motion: no-preference) {
   #bloom.corner-perch { transform: translate(12%, 34%); }
-  #bloom.corner-perch.leaving-perch {
-    transform: translate(0, 0);
-    transition: transform .68s cubic-bezier(.21,.8,.28,1);
-  }
+
 }
 
 #rig,.light {
