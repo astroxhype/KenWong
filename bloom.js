@@ -2944,6 +2944,122 @@ function createShaderProgram(gl, vertex, fragment) {
   function clearFade(){
     if(fadedLayer){fadedLayer.style.opacity='';fadedLayer=null}
   }
+  // One height field for the whole wet surface. The slope of the field
+  // controls refraction, including the neck between two merging beads.
+  let wetGlass;
+  function createWetGlass(){
+    const output=document.createElement('canvas');
+    const gpu=output.getContext('webgl2',{alpha:true,antialias:false});
+    if(!gpu)return null;
+    const vertexSource=`#version 300 es
+      out vec2 uv;
+      void main(){
+        vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));
+        uv=vec2(p.x,1.-p.y);
+        gl_Position=vec4(p*2.-1.,0.,1.);
+      }`;
+    const fragmentSource=`#version 300 es
+      precision highp float;
+      in vec2 uv;
+      out vec4 result;
+      uniform sampler2D imageMap, heightMap;
+      uniform float texel;
+      float heightAt(vec2 p){return texture(heightMap,p).r;}
+      void main(){
+        float h=heightAt(uv);
+        if(h<.035)discard;
+        vec2 dx=vec2(texel,0.);
+        vec2 dy=dx.yx;
+        vec2 slope=vec2(heightAt(uv+dx)-heightAt(uv-dx),
+                        heightAt(uv+dy)-heightAt(uv-dy));
+        vec3 normal=normalize(vec3(-slope*4.6,1.));
+        vec3 ray=refract(vec3(0.,0.,-1.),normal,.751);
+        float rim=1.-normal.z;
+        vec2 focus=uv+ray.xy*(.116+.062*h);
+        vec2 radius=vec2(.0011+.006*rim,0.);
+        vec3 center=texture(imageMap,focus).rgb;
+        vec3 bloom=(texture(imageMap,focus+radius).rgb+
+                    texture(imageMap,focus-radius).rgb+
+                    texture(imageMap,focus+radius.yx).rgb+
+                    texture(imageMap,focus-radius.yx).rgb)*.25;
+        vec3 transmission=mix(center,bloom,.31+.58*rim);
+        vec3 scene=texture(imageMap,uv).rgb;
+        float glint=pow(max(0.,dot(normal,normalize(vec3(-.43,-.56,.77)))),32.);
+        float sky=pow(max(0.,normal.y),3.);
+        vec3 water=transmission*(.91-.38*rim)+scene*.16;
+        water+=vec3(.72,.91,1.)*(glint*.83+sky*.61+rim*.17);
+        float alpha=smoothstep(.035,.155,h)*texture(imageMap,uv).a;
+        result=vec4(water*alpha,alpha);
+      }`;
+    const program=createShaderProgram(gpu,vertexSource,fragmentSource);
+    const texel=gpu.getUniformLocation(program,'texel');
+    const maps=['imageMap','heightMap'].map((name,index)=>{
+      const texture=gpu.createTexture();
+      gpu.activeTexture(gpu.TEXTURE0+index);
+      gpu.bindTexture(gpu.TEXTURE_2D,texture);
+      gpu.texParameteri(gpu.TEXTURE_2D,gpu.TEXTURE_MIN_FILTER,gpu.LINEAR);
+      gpu.texParameteri(gpu.TEXTURE_2D,gpu.TEXTURE_MAG_FILTER,gpu.LINEAR);
+      gpu.texParameteri(gpu.TEXTURE_2D,gpu.TEXTURE_WRAP_S,gpu.CLAMP_TO_EDGE);
+      gpu.texParameteri(gpu.TEXTURE_2D,gpu.TEXTURE_WRAP_T,gpu.CLAMP_TO_EDGE);
+      gpu.uniform1i(gpu.getUniformLocation(program,name),index);
+      return texture;
+    });
+    const field=document.createElement('canvas');
+    const brush=field.getContext('2d');
+    const stamp=document.createElement('canvas');
+    stamp.width=stamp.height=64;
+    const ink=stamp.getContext('2d');
+    const radial=ink.createRadialGradient(32,32,0,32,32,32);
+    radial.addColorStop(0,'#fff');
+    radial.addColorStop(.45,'#bcbcbc');
+    radial.addColorStop(.78,'#474747');
+    radial.addColorStop(1,'#000');
+    ink.fillStyle=radial;
+    ink.fillRect(0,0,64,64);
+    function dab(x,y,r,stretch,strength){
+      brush.globalAlpha=strength;
+      brush.drawImage(stamp,x-r,y-r*stretch,2*r,2*r*stretch);
+    }
+    return function render(c,size,source,beads,project,unit,fade){
+      if(gpu.isContextLost())return false;
+      if(output.width!==size || output.height!==size){
+        output.width=output.height=field.width=field.height=size;
+        gpu.viewport(0,0,size,size);
+        gpu.uniform1f(texel,1/size);
+      }
+      brush.globalCompositeOperation='source-over';
+      brush.globalAlpha=1;
+      brush.fillStyle='#000';
+      brush.fillRect(0,0,size,size);
+      brush.globalCompositeOperation='lighter';
+      for(const d of beads){
+        const [x,y]=project(d);
+        const radius=unit*d.r*1.34*fade;
+        const last=d.trail.at(-1);
+        if(!last || Math.hypot(d.x-last.x,d.y-last.y)>.014){
+          d.trail.push({x:d.x,y:d.y,z:d.z,arm:d.arm});
+          if(d.trail.length>12)d.trail.shift();
+        }
+        for(let i=0;i<d.trail.length-1;i++){
+          const [tx,ty]=project(d.trail[i]);
+          const age=i/d.trail.length;
+          dab(tx,ty,radius*(.16+.21*age),1.19,.13+.21*age);
+        }
+        dab(x,y,radius,1+Math.min(.8,Math.abs(d.vy)*1.2),.83);
+      }
+      for(let i=0;i<2;i++){
+        gpu.activeTexture(gpu.TEXTURE0+i);
+        gpu.bindTexture(gpu.TEXTURE_2D,maps[i]);
+        gpu.texImage2D(gpu.TEXTURE_2D,0,gpu.RGBA,gpu.RGBA,gpu.UNSIGNED_BYTE,i?field:source);
+      }
+      gpu.clear(gpu.COLOR_BUFFER_BIT);
+      gpu.drawArrays(gpu.TRIANGLES,0,3);
+      c.globalAlpha=1;
+      c.drawImage(output,0,0,size,size);
+      return true;
+    };
+  }
+
   function rainPass(c,size,t,source,point,unit){
     // Distances are measured in shell radii. Drops conserve volume on contact.
     if(!act.water || act.water.snapshot.width!==size){
@@ -2966,7 +3082,7 @@ function createShaderProgram(gl, vertex, fragment) {
       }
     }
     function spawn(){
-      const radius=.012+.026*Math.random()**2;
+      const radius=.007+.036*Math.random()**2;
       // Front impacts and glancing drops on the outer sleeves.
       const arm=Math.random()<.24?Math.floor(Math.random()*8):-1;
       let x,y,z;
@@ -2997,7 +3113,7 @@ function createShaderProgram(gl, vertex, fragment) {
     function step(dt){
       while(water.next<=water.time && water.next<7.08){
         spawn();
-        water.next+=.021+Math.random()*.043;
+        water.next+=.013+Math.random()*.026;
       }
       for(let i=air.length-1;i>=0;i--){
         const d=air[i];
@@ -3007,7 +3123,7 @@ function createShaderProgram(gl, vertex, fragment) {
         air.splice(i,1);
         const [x,y]=project(d);
         sprayAt(x,y,d.r*unit,3);
-        if(beads.length<84)beads.push({...d,vx:wind*.05,vy:-.12,age:0,pin:.018+.011*Math.random(),trail:[]});
+        if(beads.length<115)beads.push({...d,vx:wind*.05,vy:-.12,age:0,pin:.018+.011*Math.random(),trail:[]});
       }
       for(let i=beads.length-1;i>=0;i--){
         const d=beads[i];
@@ -3036,6 +3152,9 @@ function createShaderProgram(gl, vertex, fragment) {
           const weight=d.r**3/volume;
           for(const k of ['x','y','vx','vy'])other[k]+=(d[k]-other[k])*weight;
           other.r=Math.cbrt(volume);
+          // A growing bead breaks free from surface tension and leaves a wake.
+          other.vy-=Math.min(.23,other.r*2.8);
+          other.pin*=.91;
           beads.splice(i,1);
           break;
         }
@@ -3056,12 +3175,6 @@ function createShaderProgram(gl, vertex, fragment) {
       step(dt);
       water.time+=dt;
     }
-    // Copy the WebGL surface once per wet frame, then reuse it for every lens.
-    const {snapshot,frame}=water;
-    frame.clearRect(0,0,size,size);
-    frame.drawImage(source,0,0,size,size);
-    pen.clearRect(0,0,soft.width,soft.height);
-    pen.drawImage(snapshot,0,0,soft.width,soft.height);
     c.save();
     c.lineCap='round';
     c.strokeStyle='#bcdef8';
@@ -3079,6 +3192,21 @@ function createShaderProgram(gl, vertex, fragment) {
       c.beginPath();c.arc(p.x,p.y,p.size,0,Math.PI*2);c.fill();
     }
     const fade=1-ramp(t,8.36,10.45);
+    if(wetGlass===undefined){
+      try{wetGlass=createWetGlass();}
+      catch(error){wetGlass=null;}
+    }
+    if(wetGlass && wetGlass(c,size,source,beads,project,unit,fade)){
+      c.restore();
+      return;
+    }
+    // Copy the WebGL surface once per wet frame, then reuse it for every lens.
+    const {snapshot,frame}=water;
+    frame.clearRect(0,0,size,size);
+    frame.drawImage(source,0,0,size,size);
+    pen.clearRect(0,0,soft.width,soft.height);
+    pen.drawImage(snapshot,0,0,soft.width,soft.height);
+
     for(const d of beads){
       const [x,y]=project(d);
       const radius=unit*d.r*(1+.21*Math.exp(-d.age*23))*fade;
