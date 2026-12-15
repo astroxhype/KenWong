@@ -1029,10 +1029,18 @@ function createShaderProgram(gl, vertex, fragment) {
   function updateCoolant(dt) {
     const step=reduce.matches?0:Math.min(.065,dt*.001);
     const awake=reduce.matches?0:1-doze;
+    const box=bloom.getBoundingClientRect();
+    const dx=lastPointerX-box.left-box.width*.5;
+    const dy=box.top+box.height*.5-lastPointerY;
+    const demo=act?.name==='magnet';
+    const proximity=1-ramp(Math.hypot(dx,dy)/Math.max(1,box.width),.28,.91);
+    const pull=demo?1:proximity*(1-ramp(performance.now()-lastPointerTime,600,2000));
+    magneticPull+=(pull*awake-magneticPull)*(1-Math.exp(-step*8));
+    magneticAngle=demo?elapsed*1.7:Math.atan2(dy,dx);
     for(let i=0;i<8;i++){
       const tank=tanks[i], [x,y]=axes[i],k=4*i;
       // Project world up onto the two local axes of the telescoping sleeve.
-      const gravity=.65*gesture.roll+Math.atan2(rotation[1]*x+rotation[4]*y,rotation[4]*x-rotation[1]*y);
+      const gravity=magneticPull*1.16*Math.sin(magneticAngle-i*Math.PI/4)+.65*gesture.roll+Math.atan2(rotation[1]*x+rotation[4]*y,rotation[4]*x-rotation[1]*y);
       if(tank.angle===null || reduce.matches) tank.angle=gravity;
       const delta=gravity-tank.angle;
       const lag=Math.atan2(Math.sin(delta),Math.cos(delta));
@@ -1324,6 +1332,23 @@ function createShaderProgram(gl, vertex, fragment) {
     sleepLights(now);
     wakeLights(now);
     updateBrakeLights(now,dt);
+    if(act && !reduce.matches){
+      const age=(now-act.start)*.001;
+      for(let i=0;i<8;i++){
+        if(act.name==='blackout'){
+          const off=beat(age,0,.32,2.24+i*.16,2.52+i*.16);
+          setLamp(i,[0,0,0],0,0,off);
+        }
+        if(act.name==='signature'){
+          const pulse=beat(age-i*.1,1.12,1.48,1.91,2.57);
+          setLamp(i,[179,232,255],1.32,1,pulse);
+        }
+        if(act.name==='heat'){
+          const fire=beat(age,0,.88,1.4+i*.09,3.85+i*.07);
+          setLamp(i,[255,48+117*fire,9],1.32,1,fire);
+        }
+      }
+    }
     drive[0] = lamps[35];
     drive[1] = wave;
     drive[2] = kick;
@@ -1371,6 +1396,11 @@ function createShaderProgram(gl, vertex, fragment) {
       if (mode==='Turbine') idle = .05*(.5+.5*Math.cos(lightingTime*3+i*Math.PI/4));
       if (mode==='Pursuit') idle = .077*lamps[slot+3]**2;
       if (mode==='Reactor') idle = .1*beat(drive[1],.45,.93,1.15,1.55);
+      if(!hero&&!held&&!dj&&!reduce.matches&&!nap){
+        const breath=.5+.5*Math.sin(elapsed*1.54-i*.12);
+        idle+=breath*(act?.name==='breathing'?.102:.032);
+        idle+=.028*magneticPull*Math.max(0,Math.cos(magneticAngle-i*Math.PI/4));
+      }
       if(act) idle=Math.max(idle,.167*reactionArms[i]);
       // All eight slides hit their stops together before the glide.
       const stretch=beat(bootAge,1.16,1.49,1.98,2.72);
@@ -1537,8 +1567,8 @@ function createShaderProgram(gl, vertex, fragment) {
   // Reactions share the head pose, spring targets and facial display. DJ motion
   // owns these channels while a set or its exit is playing.
   // Each feature fits between the intro and the existing nine-second sleep cue.
-  const features=['overclock','cloak','aware','repair'];
-  const scenes=[...features,'knock','handshake'];
+  const features=['overclock','blackout','cloak','signature','aware','repair','rain'];
+  const scenes=[...features,'knock','handshake','heat','magnet','reflection','breathing'];
   const cue=String(window.location?.hash||'').slice(1);
   let previewCue=scenes.includes(cue)?cue:'', featureTurn=0;
   // Direct links preview one performance, without changing the idle rotation.
@@ -1551,10 +1581,10 @@ function createShaderProgram(gl, vertex, fragment) {
     clearFade();react(name,now);
   });
   let sequence=0;
-  try{sequence=Number(localStorage.getItem('kw-scenes-v1'))%4||0}catch{}
+  try{sequence=Number(localStorage.getItem('kw-scenes-v1'))%features.length||0}catch{}
   function nextScene(){
     const name=features[sequence];
-    sequence=(sequence+1)%4;
+    sequence=(sequence+1)%features.length;
     try{localStorage.setItem('kw-scenes-v1',String(sequence))}catch{}
     return name;
   }
@@ -1584,7 +1614,49 @@ function createShaderProgram(gl, vertex, fragment) {
   function cloakCoverage(t){
     return .94*beat(t,.27,1.29,5.05,6.20);
   }
+  const signatureNode=document.querySelector('.signature');
+  let heatLoad=0, lastHeatTap=-Infinity, magneticPull=0, magneticAngle=0;
+  bloom.addEventListener('pointerdown',event=>{
+    if(!event.isPrimary || hero || dj || reduce.matches)return;
+    const now=performance.now();
+    heatLoad=heatLoad*Math.exp((lastHeatTap-now)/1700)+1;
+    lastHeatTap=now;
+    if(heatLoad>3.4){
+      heatLoad=0;
+      queueMicrotask(()=>{if(!held || !dragged)react('heat',performance.now());});
+    }
+  });
   function scenePose(name,t,side,env){
+    if(name==='signature'){
+      const reach=beat(t,.08,.71,3.6,4.26);
+      const a=act.signatureOrigin??=signatureNode.getBoundingClientRect();
+      const b=bloom.getBoundingClientRect();
+      const x=a.left+a.width/2-b.left-b.width*.34;
+      const y=a.top+a.height/2-b.top-b.height*.34;
+      const length=Math.max(1,Math.hypot(x,y));
+      faceState.gaze[0]=reach*x/length;
+      faceState.gaze[1]=-reach*y/length;
+      reactionArms[3]=reach;
+      const pull=beat(t,.61,1.65,2.8,3.94);
+      signatureNode.style.transform='translate('+(-x*pull)+'px,'+(-y*pull)+'px) scale('+(1-.92*pull)+')';
+      signatureNode.style.opacity=1-ramp(pull,.71,1);
+      signatureNode.style.filter='drop-shadow(0 0 5px var(--accent))';
+      return;
+    }
+    if(name==='rain'){
+      faceState.tilt[2]+=.18*Math.sin(24*t)*beat(t,4.92,5.07,5.34,5.68);
+      return;
+    }
+    if(name==='heat'){
+      for(let i=0;i<8;i++)reactionArms[i]=beat(t-i*.095,1.08,1.36,2.84,3.56);
+      return;
+    }
+    if(name==='blackout'){
+      faceState.lids[0]*=1-.41*env;
+      faceState.lids[1]*=1-.41*env;
+      return;
+    }
+    if(name==='reflection')faceState.tilt[0]+=.35*Math.sin(t*1.4)*env;
     const f=faceState,p=f.tilt,o=f.offset,g=f.gaze,l=f.lids,r=reactionArms;
     const sin=Math.sin,cos=Math.cos;
     const aim=(x,y,a)=>{g[0]+=(x-g[0])*a;g[1]+=(y-g[1])*a};
@@ -1662,7 +1734,7 @@ function createShaderProgram(gl, vertex, fragment) {
       else if(act.name==='handshake')setLamp(i,spectrumAt((t*.75+i/8)%1),1.24,1,beat(t,0,.28,1.85,2.51));
     }
   }
-  const acts={overclock:2.89,cloak:6.86,aware:3.15,repair:2.65,handshake:2.61,orbit:2.32,swell:2.32,cascade:2.32,draw:2.32,stamp:2.32,echo:2.32,knock:1.81,happy:1.85,dizzy:3.2,sneeze:2.48,shy:3.15,
+  const acts={blackout:4.1,signature:4.4,rain:7.2,heat:4.6,magnet:5,reflection:5,breathing:5,overclock:2.89,cloak:6.86,aware:3.15,repair:2.65,handshake:2.61,orbit:2.32,swell:2.32,cascade:2.32,draw:2.32,stamp:2.32,echo:2.32,knock:1.81,happy:1.85,dizzy:3.2,sneeze:2.48,shy:3.15,
     nightmare:2.95,bored:2.62,copy:1.72,equalizer:2.42,
     return:1.78,escape:3.24,disco:6.4};
   const reactionArms=new Float32Array(8), expressionLED=new Float32Array(4);
@@ -3089,7 +3161,29 @@ function createShaderProgram(gl, vertex, fragment) {
     const size=alloy.width,half=size*.5,r=rotation;
     alloy.style.transform=intro?(canvas.hidden?softwareCanvas:canvas).style.transform:'';
     spray.clearRect(0,0,size,size);
-    if(scene){sceneArt(spray,size,now);return;}
+    if(scene){
+      sceneArt(spray,size,now);
+      if(act.name==='heat'||act.name==='breathing'){
+        const age=(now-act.start)*.001;
+        const vent=act.name==='heat'?beat(age,1.12,1.83,2.85,4.34):.19*beat(age,2.3,2.85,3.1,4.11);
+        spray.save();
+        spray.globalCompositeOperation='lighter';
+        for(let i=0;i<18;i++){
+          const phase=(age*.84+i*.618)%1;
+          const x=size*(.5+(i%2?1:-1)*(.23+.026*Math.sin(age*5+i)));
+          const y=size*(.32-phase*.24);
+          const radius=size*(.011+phase*.057);
+          const vapor=spray.createRadialGradient(x,y,0,x,y,radius);
+          vapor.addColorStop(0,'rgba(189,212,230,.38)');
+          vapor.addColorStop(1,'rgba(155,183,214,0)');
+          spray.fillStyle=vapor;
+          spray.globalAlpha=vent*Math.sin(phase*Math.PI);
+          spray.fillRect(x-radius,y-radius,radius*2,radius*2);
+        }
+        spray.restore();
+      }
+      return;
+    }
     if(dj&&openingID>=11){renderDanceAccent(size);return;}
     if(soloActive()&&!intro&&!burst&&!dj){soloFX(size,now);return;}
     if(openingID>=11&&(intro||burst)&&!dj){
@@ -3789,6 +3883,9 @@ function createShaderProgram(gl, vertex, fragment) {
     uniform vec4 vfx,studio,optics,storm,eclipse;
     uniform vec2 cloakState;
     uniform bool thermalView;
+    uniform sampler2D pageMirror;
+    uniform vec4 weather;
+    uniform vec4 surfaceFx;
 
     // Sample the field in object coordinates so each joint carries its own highlight.
     vec4 opticalSkin(vec3 surfaceColor, vec3 normal, vec3 point, float amount, float time) {
@@ -4366,6 +4463,49 @@ function createShaderProgram(gl, vertex, fragment) {
       }
       float noise = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.00583))));
       color = vec4(base+(noise-.5)*.009*shellReveal, 1.);
+      if(surfaceFx.x>0.){
+        vec3 reflected=reflect(vec3(0.,0.,-1.),N);
+        vec2 uv=.5+vec2(-.64,-.58)*reflected.xy+.12*local.xy;
+        float lettering=texture(pageMirror,clamp(uv,.001,.999)).r;
+        color.rgb+=surfaceFx.x*lettering*vec3(.71,.84,1.)*(.46+.54*rim);
+      }
+      if(surfaceFx.y>0.){
+        float line=bell(local.x+.32*local.y+1.5-3.*surfaceFx.z,.042);
+        float visorMask=bell(local.y-.112,.066)*(1.-smoothstep(.25,.34,abs(local.x)));
+        vec3 dark=color.rgb*(.014+.986*visorMask)+vec3(.46,.68,.96)*line*(.12+rim);
+        color.rgb=mix(color.rgb,dark,surfaceFx.y);
+      }
+      if(surfaceFx.w>0.){
+        float fracture=local.x+.32+.15*local.y+.03*sin(local.y*44.)+.012*sin(local.y*103.);
+        float crack=bell(fracture,.006)+.37*bell(fracture,.021);
+        float seal=smoothstep(.06,1.2,weather.w)-smoothstep(1.25,2.19,weather.w);
+        float edge=local.y+.62-1.08*smoothstep(1.2,2.3,weather.w);
+        color.rgb+=surfaceFx.w*crack*smoothstep(-.06,.0,edge)*(1.-smoothstep(.38,.46,local.y))*
+          (vec3(.12,.68,.96)*seal+vec3(.78,1.,1.)*bell(edge,.058));
+      }
+      if(weather.x<0.){
+        float plume=sin(local.y*31.+weather.w*8.+sin(local.x*21.-weather.w*3.));
+        float edge=bell(abs(local.x)-.49+.022*plume,.09);
+        color.rgb+=vec3(1.,.22,.04)*(-weather.x)*edge*(.18+.1*plume);
+      }
+      if(weather.x>0.){
+        vec2 rain=local.xy;
+        rain.x+=rain.y*weather.z;
+        rain.y+=weather.y*.15;
+        vec2 cell=floor(rain*11.);
+        float seed=fract(sin(dot(cell,vec2(42.3,75.1)))*4375.53);
+        vec2 uv=fract(rain*11.)-.5;
+        uv.x+=.16*sin(seed*89.);
+        uv.y+=.19*sin(seed*25.+weather.y*1.4);
+        uv.y*=.72;
+        float radius=.039+.123*seed;
+        float lens=1.-smoothstep(radius-.012,radius+.012,length(uv));
+        vec3 refracted=refract(vec3(0.,0.,-1.),normalize(vec3(uv/radius,1.)),.75);
+        float reflectedInk=texture(pageMirror,clamp(.5+N.xy*.38+refracted.xy,.001,.999)).r;
+        vec3 drop=color.rgb*.56+vec3(.21,.39,.58)*smoothstep(-radius,radius,-uv.y)+.55*reflectedInk;
+        drop+=vec3(.83,.94,1.)*bell(length(uv-vec2(-.33,.39)*radius),.034);
+        color.rgb=mix(color.rgb,drop,lens*weather.x);
+      }
       if(thermalView){
         float hot=max(base.r,max(base.g,base.b));
         float heat=.04+.18*max(N.z,0.)+.43*min(1.5,hot);
@@ -4771,6 +4911,39 @@ function createShaderProgram(gl, vertex, fragment) {
 
   function renderer() {
     const program = createShaderProgram(gl, vertex, fragment);
+    const mirror=document.createElement('canvas');
+    mirror.width=512;
+    mirror.height=384;
+    const pen=mirror.getContext('2d');
+    pen.fillStyle='white';
+    pen.font='600 46px Inter, sans-serif';
+    pen.fillText(document.querySelector('.name').textContent.trim(),48,90,420);
+    pen.font='23px Inter, sans-serif';
+    const words=document.querySelector('.intro p').textContent.trim().split(/\s+/);
+    let line='', baseline=136;
+    for(const word of words){
+      if(pen.measureText(line+word).width>418){
+        pen.fillText(line,48,baseline);
+        baseline+=30;
+        line='';
+      }
+      line+=word+' ';
+    }
+    pen.fillText(line,48,baseline);
+    pen.save();
+    pen.translate(56,280);
+    pen.strokeStyle='white';
+    pen.lineWidth=3;
+    signatureNode.querySelectorAll('path').forEach(path=>pen.stroke(new Path2D(path.getAttribute('d'))));
+    pen.restore();
+    const mirrorTexture=gl.createTexture();
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D,mirrorTexture);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,mirror);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.activeTexture(gl.TEXTURE0);
     function meshBuffer(data) {
       const vao = gl.createVertexArray();
       gl.bindVertexArray(vao);
@@ -4798,7 +4971,7 @@ function createShaderProgram(gl, vertex, fragment) {
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
     const locations = {};
-    for (const key of ['rotation','offset','gaze','lids','charge','focus','scan','power','pigment','layer','wear','glint','shadow','hinge','visor','hud','vfx','cloakState','thermalView','studio','optics','storm','eclipse']) {
+    for (const key of ['rotation','offset','gaze','lids','charge','focus','scan','power','pigment','layer','wear','glint','shadow','hinge','visor','hud','vfx','cloakState','thermalView','pageMirror','weather','surfaceFx','studio','optics','storm','eclipse']) {
       locations[key] = gl.getUniformLocation(program,key);
     }
     locations.finger=gl.getUniformLocation(program,'finger');
@@ -5120,6 +5293,13 @@ function createShaderProgram(gl, vertex, fragment) {
       gl.uniform4fv(u.vfx,vfx);
       gl.uniform2f(u.cloakState,cloakAmount,cloakTime);
       gl.uniform1i(u.thermalView,thermalActive()?1:0);
+      const age=act?(performance.now()-act.start)*.001:0;
+      const rain=act?.name==='rain'?beat(age,0,.62,5.04,5.68):act?.name==='heat'?-beat(age,.2,1.08,2.31,4.34):0;
+      const blackout=act?.name==='blackout'?beat(age,0,.32,2.1,3.48):0;
+      const reflection=hero||dj||nap||thermalActive()?0:act?.name==='reflection'?.68:.105;
+      gl.uniform1i(u.pageMirror,5);
+      gl.uniform4f(u.weather,rain,age+3*ramp(age,5.02,5.62),gesture.roll,age);
+      gl.uniform4f(u.surfaceFx,reflection,blackout,ramp(age,.47,2.21),act?.name==='repair'?1:0);
       gl.uniform4fv(u.studio,studio);gl.uniform4fv(u.optics,optics);gl.uniform4fv(u.storm,storm);gl.uniform4fv(u.eclipse,eclipse);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.uniform1f(u.layer,0);
@@ -5814,6 +5994,11 @@ function createShaderProgram(gl, vertex, fragment) {
     if(outro && (reduce.matches || now-outro.start>=2900)) finishOutro(reduce.matches);
     updateSystems(now,dt);
     updateBeat(now);
+    if((act?.name!=='signature'||hero||dj||nap) && signatureNode.style.opacity){
+      signatureNode.style.removeProperty('opacity');
+      signatureNode.style.removeProperty('transform');
+      signatureNode.style.removeProperty('filter');
+    }
     updateGrip(now,dt);
     constrainMascotPosition();
     animateFace(now,reduce.matches ? 0 : elapsed,dt);
@@ -6168,7 +6353,7 @@ function createShaderProgram(gl, vertex, fragment) {
       return;
     }
     clearFade();gesture.steal=-Infinity;
-    if(act && act.name!=='happy') act=null;
+    if(act && act.name!=='happy' && act.name!=='heat') act=null;
     spinDistance=0;travelX=event.clientX;travelY=event.clientY;
     grabX = event.clientX;
     grabY = event.clientY;
