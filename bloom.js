@@ -2793,7 +2793,7 @@ function createShaderProgram(gl, vertex, fragment) {
     }else if(name==='repair'){
       const k=beat(t,.14,.33,.77,1.06);
       if(k>0){
-        const w=size*.86,h=size*.6768,tick=Math.floor(t*13);
+        const w=size,h=size,tick=Math.floor(t*13);
         for(let i=0;i<16;i++){
           const a=Math.floor(i*source.height/16),b=Math.floor((i+1)*source.height/16);
           const delta=.118*Math.sin(i*38+tick*4)*(i%3===0?1:.24);
@@ -2830,7 +2830,7 @@ function createShaderProgram(gl, vertex, fragment) {
         const k=age/.78;
         // A short-lived refracted annulus bends the live pixels at each contact.
         if(k<.62){
-          const w=size*.86,h=w*source.height/source.width;
+          const w=size,h=w*source.height/source.width;
           const rad=unit*(.1+.78*(1-(1-k)**3));
           c.save();c.beginPath();c.arc(pt[0],pt[1],rad,0,Math.PI*2);
           c.arc(pt[0],pt[1],Math.max(0,rad-unit*.098),0,Math.PI*2,true);
@@ -5423,7 +5423,8 @@ function createShaderProgram(gl, vertex, fragment) {
     const limit=Math.min(innerWidth,innerHeight)/(1.31*side);
     const scale=Math.min(modelScale,limit);
     const margin=side*scale*.64;
-    const homeX=innerWidth-side*.36+roamX,homeY=innerHeight-side*.1768;
+    const dock=bloom.getBoundingClientRect();
+    const homeX=dock.left+side*.5,homeY=dock.top+side*.5;
     const x=homeX+side*.5*faceState.offset[0];
     const y=homeY-side*.5*faceState.offset[1];
     const fit=(value,bound)=>Math.max(margin,Math.min(bound-margin,value));

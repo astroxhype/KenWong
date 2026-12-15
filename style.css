@@ -491,12 +491,27 @@ h1,.email a,#sound {white-space:nowrap}
 .arriving .ink :is(strong,em){animation-name:spectral-ink;animation-delay:calc(var(--start,.9s) + .15s)}
 
 
-#bloom.cloaking {overflow:visible;contain:none}
+#bloom.cloaking {overflow:visible;contain:none;height:var(--size);bottom:env(safe-area-inset-bottom, 0px)}
 #bloom.cloaking canvas, #bloom.cloaking #alloy {
   width:calc(var(--size) * 1.68);
   height:calc(var(--size) * 1.68);
-  left:-20%;
-  top:calc(var(--size) * -.2968);
+  left:-34%;
+  top:calc(var(--size) * -.34);
   transform:var(--cloak-pan);
   pointer-events:none;
+}
+
+/* Dock the full square surface above mobile browser chrome. */
+html:not(.opening) #bloom:not(.on-stage):not(.cloaking) {
+  height:var(--size);
+  bottom:env(safe-area-inset-bottom, 0px);
+  overflow:visible;
+  contain:none;
+}
+html:not(.opening) #bloom:not(.on-stage):not(.cloaking) canvas {
+  width:var(--size);
+  height:var(--size);
+  left:0;
+  top:0;
+  transform-origin:50% 50%;
 }
