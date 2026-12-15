@@ -2582,7 +2582,93 @@ function createShaderProgram(gl, vertex, fragment) {
   // The twelve visor cuts use IDs 7–18. Keep the glyph channel free for reactions.
   const visorDeck=[];
   let visorStart=-Infinity, nextVisor=0, visorStyle=0;
+  // LED intensity atlas. Each half is one eye, sampled only inside the lit slot.
+  const leds=new Uint8Array(96*64);
+  let ledActive=false, ledFrame=-1, ledDirty=false, eyeMemory=0, leadX=0, leadY=0;
+  let returningEye=false, eyeDirection=1, eyeSeed=0;
+  try{
+    returningEye=localStorage.getItem('ken-eye-visit')==='1';
+    localStorage.setItem('ken-eye-visit','1');
+  }catch{}
+  bloom.addEventListener('pointerdown',()=>{eyeMemory=Math.min(8,eyeMemory+1)},{passive:true});
+  function drawLED(id,t){
+    ledActive=true;
+    const frame=Math.floor(t*60);
+    if(frame===ledFrame)return;
+    ledFrame=frame;ledDirty=true;
+    const {sin,cos,abs,max,min,hypot,exp}=Math;
+    const phase=eyeSeed*6.28, dir=eyeDirection;
+    const recent=Math.exp(-Math.max(0,performance.now()-lastPointerTime)/170);
+    const gx=Math.tanh((lastPointerX/innerWidth-.5)*3+leadX*recent);
+    const gy=Math.tanh((.5-lastPointerY/innerHeight)*3+leadY*recent);
+    const pulse=z=>exp(-z*z);
+    // Independent timing, motion, brightness and temperament variations.
+    const variant=Math.floor(eyeSeed*14400);
+    const mood=variant%12, motion=Math.floor(variant/12)%15;
+    const lighting=Math.floor(variant/180)%10, ease=Math.floor(variant/1800);
+    const env=beat(t,0,.25+.032*ease,1.55-.03*ease,2);
+    const still=id===28||id===25||id===32;
+    const drift=still?0:.036*sin((2+.35*motion)*t+phase);
+    const gain=still?1:.96+.008*mood+.054*sin((1+lighting*.6)*t+phase);
+    const sweep=2.8*ramp(t,.19,1.65)-1.4;
+    for(let e=0;e<2;e++){
+      const s=e?1:-1, near=s===dir, delay=near?0:.23;
+      let x0=0,y0=0,w=1.1,h=1.1,g=1,tilt=0;
+      const a=t-delay, b=beat(a,0,.35,1.12,1.7);
+      switch(id){
+        case 1:h=1.1-.94*ramp(t,0,1.24);break;
+        case 2:w=.61;x0=dir*.39;break;
+        case 3:h=near?.48:.9;tilt=near?-.22:.12;break;
+        case 4:h=.73-.38*b;tilt=s*dir*.31*b;break;
+        case 5:if(near)h=1.1-1.09*beat(t,.38,.61,.75,1.05);g=1+.45*pulse((t-.37)*7);break;
+        case 6:h=.53;tilt=.29;break;
+        case 7:h=.32+.78*ramp(a,.22,.43);g=.8+.55*b;break;
+        case 8:w=1-.38*b;h=1-.67*b;g=1+.65*b;break;
+        case 10:y0=.15*sin(t*5+s);h=.74;break;
+        case 11:w=h=1-.9*beat(t,.13,.79,.95,1.32);g=1.6;break;
+        case 12:w=.36;x0=.59*sin(5*t);break;
+        case 17:w=.8;h=.79;x0=.17*sin(Math.floor(t*6)*7+phase);y0=.13*cos(Math.floor(t*5)*4);break;
+        case 18:w=.62;h=.68;x0=.38*gx;y0=.32*gy;break;
+        case 19:w=.59;h=.63;x0=.39*sin(a*4+phase);y0=.33*cos(a*5);break;
+        case 20:w=.66;x0=dir*.34*ramp(a,.17,.34);break;
+        case 21:g=.86+s*.68*sin(7*t);h=.68;break;
+        case 22:g=1+.7*b;h=1-.8*beat(a,.62,.76,.82,1.04);break;
+        case 23:w=.58+.38*ramp(t,.77,1.2);x0=.39*dir*(1-ramp(t,.6,1));h=.4+.6*ramp(t,.7,1.25);break;
+        case 24:h=1-.08*eyeMemory;tilt=.04*eyeMemory;g=1+.07*eyeMemory;break;
+        case 25:g=ramp(t,near?.82:1.46,near?.93:1.67);break;
+        case 26:g=1.68;h=.73;break;
+        case 27:w=.54;h=.6;x0=.45*sin(t*(near?8:5)+s)*(1-ramp(t,1.12,1.24));y0=.35*cos(t*7+s)*(1-ramp(t,1.12,1.24));break;
+        case 28:w=.57;x0=dir*.4;h=.5;g=.82;break;
+        case 30:g=.47+1.35*pulse((t-.55)*11)+.86*pulse((t-.9)*10);break;
+        case 32:h=.13;g=.31;break;
+      }
+      g*=gain;
+      if(w<1)x0+=drift;
+      if(h<1&&!still)y0+=drift;
+      for(let j=0;j<32;j++)for(let i=0;i<96;i++){
+        const u=(i+.5)/48-1,x=s*u,y=(j+.5)/16-1;
+        let v=y-y0-tilt*u;
+        if(id===10)v-=.21*sin(5*x+t*7)+.08*sin(10*x-t*4);
+        if(id===26)v+=.09*sin(x*32+t*58);
+        let f=g*min(1,max(0,(w-abs(x-x0))*28),max(0,(h-abs(v))*14));
+        switch(id){
+          case 6:f*=.35+1.46*ramp(t-u*.45,.3,1.2);break;
+          case 9:f*=min(1,max(0,12*(abs(sweep)-abs(y+.28*x)+.09)))*(.72+.28*cos(20*y+5*x));break;
+          case 12:f+=.48*pulse((x-.59*sin(5*t-.63))*4)+.19*pulse((x-.59*sin(5*t-1.18))*4);break;
+          case 13:f*=.56+.5*sin(t*14+Math.floor(j/4)*2.3);break;
+          case 14:f*=.38+1.6*pulse((x-sweep+.18*y)*9);break;
+          case 15:f*=1-b*max(0,1-9*abs(sin(6*x+2*abs(y+.4*x)+t)));break;
+          case 16:f*=.88+.46*cos(13*hypot(x-.28*sin(t*4),y*.54)-5*t);break;
+          case 28:f*=.77+.5*pulse(7*(x-x0));break;
+          case 29:f*=ramp(abs(x-sweep),.28,.55);break;
+          case 31:f*=ramp(t,.22+.095*Math.floor((u+1)*6),.31+.095*Math.floor((u+1)*6))*(i%8===0?.3:1);break;
+        }
+        leds[e*3072+j*96+i]=Math.round(128*(1+env*(min(1.99,max(0,f))-1)));
+      }
+    }
+  }
   function animateVisor(t){
+    ledActive=false;
     if(hero || held || nap || waking || act || dj || outro || flight.active ||
        shadeAlpha>0 || reduce.matches || expressionLED[0] || t<2){
       nextVisor=t+.7;
@@ -2591,19 +2677,29 @@ function createShaderProgram(gl, vertex, fragment) {
     }
     if(t>=nextVisor){
       if(!visorDeck.length){
-        for(let i=1;i<=12;i++) visorDeck.push(i);
-        for(let i=11;i>0;i--){
+        for(let i=1;i<=44;i++) visorDeck.push(i);
+        for(let i=43;i>0;i--){
           const j=Math.floor(Math.random()*(i+1));
           [visorDeck[i],visorDeck[j]]=[visorDeck[j],visorDeck[i]];
         }
-        if(visorDeck[11]===visorStyle) visorDeck.reverse();
+        if(visorDeck[43]===visorStyle) visorDeck.reverse();
+        if(returningEye){
+          visorDeck.splice(visorDeck.indexOf(34),1);
+          visorDeck.push(34); returningEye=false;
+        }
       }
       visorStyle=visorDeck.pop();
+      eyeSeed=Math.random();eyeDirection=Math.random()<.5?-1:1;
+      ledFrame=-1;
       visorStart=t;
       nextVisor=t+3.6+Math.random()*1.8;
     }
     const age=t-visorStart;
     if(age>=2.1)return;
+    if(visorStyle>12){
+      if(age<2)drawLED(visorStyle-12,age);
+      return;
+    }
     expressionLED[0]=6+visorStyle;
     expressionLED[3]=age;
   }
@@ -4266,6 +4362,8 @@ function createShaderProgram(gl, vertex, fragment) {
     uniform vec2 gaze;
     uniform vec2 lids;
     uniform vec4 expressionLED;
+    uniform highp sampler2D ledMap;
+    uniform bool ledOn;
     uniform vec4 eyeStart;
     uniform float sleepShade;
     uniform float shellReveal;
@@ -4353,7 +4451,7 @@ function createShaderProgram(gl, vertex, fragment) {
       float d = length(max(q,0.)) + min(max(q.x,q.y),0.);
       return (1. - smoothstep(-blur,blur,d)) * smoothstep(.25,.6,dot(light,r));
     }
-    // Composite the luminous eye contours directly onto the shell.
+    // Two recessed lenses. The lit portion slides inside the dark housing.
     float monogram(vec2 p,float px){
       vec2 q=p*1000.;
       float d=100.;
@@ -4382,7 +4480,7 @@ function createShaderProgram(gl, vertex, fragment) {
       return -1.;
     }
 
-    vec3 lenses(vec3 metal, vec2 p, float pixel, bool throughLens) {
+    vec3 lenses(vec3 metal, vec2 p, float pixel, bool showHousing, bool throughLens) {
       float side = sign(p.x);
       float open = p.x < 0. ? lids.x : lids.y;
       vec2 q = vec2(abs(p.x)-.173,p.y-.112);
@@ -4394,14 +4492,12 @@ function createShaderProgram(gl, vertex, fragment) {
         q.y -= .15*q.x;
         q.x -= .38*q.y;
       }
-      // Keep chrome outside the physical panel independent of the LED pattern.
-      vec3 shellColor=metal;
-      vec2 frame=abs(q)-vec2(.095,.036);
-      float panelDistance=length(max(frame,0.))+min(max(frame.x,frame.y),0.)-.018;
-      float panel=1.-smoothstep(-pixel,pixel,panelDistance);
-      if(!throughLens && openingID<11){
-        if(panel<=0.)return shellColor;
-        metal=vec3(.012,.014,.019);
+      vec2 cut = abs(q)-vec2(.095,.036);
+      float housingD = length(max(cut,0.))+min(max(cut.x,cut.y),0.)-.018;
+      float edge = 1.-smoothstep(.0,.011,abs(housingD));
+      if (showHousing && openingID<11) {
+        metal += vec3(.27,.28,.31)*edge*smoothstep(.01,.044,-q.y);
+        metal = mix(metal,vec3(.012,.014,.019),1.-smoothstep(-pixel,pixel,housingD));
       }
       vec2 slot = q - vec2(side*.029*gaze.x,.016*gaze.y)*(throughLens ? .5 : 1.);
       float startWidth=side<0.?eyeStart.x:eyeStart.y;
@@ -4421,7 +4517,7 @@ function createShaderProgram(gl, vertex, fragment) {
         float age=expressionLED.w-(side>0. ? .058 : 0.);
         float amount=smoothstep(0.,.32,age)*(1.-smoothstep(1.35,2.,age));
         float cutDistance=visorDistance(int(expressionLED.x)-6,slot.x/.086,slot.y/.031,side<0.);
-        lens=mix(lens,max(lens,.031*cutDistance),amount*(1.-smoothstep(.025,.078,lens)));
+        lens=mix(lens,max(lens,.031*cutDistance),amount*(1.-smoothstep(-pixel,pixel,housingD)));
       }
       float glyph=throughLens ? 0. : expressionLED.y;
       if(glyph>0.) {
@@ -4429,13 +4525,19 @@ function createShaderProgram(gl, vertex, fragment) {
       }
       float energy = smoothstep(.0,.31,open)*(.92+.65*charge);
       energy *= power*(side<0.?eyeStart.z:eyeStart.w);
+      if(ledOn && !throughLens && lens<pixel){
+        vec2 tc=clamp(slot/vec2(.172,.062)+.5,vec2(.006,.016),vec2(.994,.984));
+        tc.y=.5*tc.y+(side>0.?.5:0.);
+        float intensity=textureLod(ledMap,tc,0.).r*(255./128.);
+        energy*=mix(1.,intensity,1.-smoothstep(-pixel,pixel,lens));
+      }
       float glow = exp(-max(lens,0.)*20.)*power;
       vec3 core = mix(pigment,vec3(1.),.37-.14*drive.x+.39*charge+.15*focus);
       float delta = (slot.x/.074 - scan*side)*6.;
       float band = exp(-delta*delta);
       vec3 ink=mix(pigment,vec3(.08,1.,.44),glyph*step(2.5,expressionLED.x)*(1.-step(3.5,expressionLED.x)));
       core=mix(core,ink,glyph*.83);
-      if(openingID>=11 && expressionLED.y<.01){
+      if((showHousing || throughLens) && openingID>=11 && expressionLED.y<.01){
         vec3 dye=openingID==11?vec3(.04,.94,1.):vec3(1.,.015,.083);
         float aura=exp(-max(0.,lens)*31.);
         metal*=1.-.87*aura*min(1.,energy);
@@ -4446,7 +4548,6 @@ function createShaderProgram(gl, vertex, fragment) {
       metal += core*energy*(1.-smoothstep(-pixel,pixel,lens))*(throughLens ? .82+.17*drive.x : 1.);
       metal += vec3(1.)*band*(throughLens ? 0. : .6)*energy*
         (1.-smoothstep(-pixel,pixel,lens));
-      if(!throughLens && openingID<11)return mix(shellColor,metal,panel);
       return metal;
     }
 
@@ -4567,7 +4668,7 @@ function createShaderProgram(gl, vertex, fragment) {
         lensColor += steel*(.2*edge+.39*bevel)*(.3+.7*vertical);
         lensColor += reflection*(.07+.18*drive.x)*(.7*edge+light+.7*rim);
         vec2 eyePoint = local.xy-gaze*vec2(.019,.024);
-        lensColor += lenses(vec3(0.),eyePoint,pixel,true);
+        lensColor += lenses(vec3(0.),eyePoint,pixel,false,true);
         float scale = mix(1.7,1.,hud.x);
         float brackets = max(hudCorners(eyePoint-vec2(-.173,.112),scale,pixel),
           hudCorners(eyePoint-vec2(.173,.112),scale,pixel));
@@ -4887,7 +4988,7 @@ function createShaderProgram(gl, vertex, fragment) {
       }
       if (local.z > .21) {
 
-        vec3 eyes = lenses(base,local.xy-gaze*vec2(.039,.037),pixel,false);
+        vec3 eyes = lenses(base,local.xy-gaze*vec2(.039,.037),pixel,true,false);
         base = mix(eyes,base,shadow*smoothstep(.6,.98,visor));
       }
       float noise = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.00583))));
@@ -5381,6 +5482,15 @@ function createShaderProgram(gl, vertex, fragment) {
     locations.palms = gl.getUniformLocation(program,'palms[0]');
     locations.eyeStart=gl.getUniformLocation(program,'eyeStart');
     locations.expressionLED = gl.getUniformLocation(program,'expressionLED');
+    locations.ledMap=gl.getUniformLocation(program,'ledMap');
+    locations.ledOn=gl.getUniformLocation(program,'ledOn');
+    const ledTexture=gl.createTexture();
+    gl.activeTexture(gl.TEXTURE6);
+    gl.bindTexture(gl.TEXTURE_2D,ledTexture);
+    gl.texStorage2D(gl.TEXTURE_2D,1,gl.R8,96,64);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.activeTexture(gl.TEXTURE0);
     locations.sleepShade=gl.getUniformLocation(program,'sleepShade');
     for(const key of ['openingID','edgeA','edgeB'])locations[key]=gl.getUniformLocation(program,key);
     locations.shellReveal=gl.getUniformLocation(program,'shellReveal');
@@ -5664,6 +5774,17 @@ function createShaderProgram(gl, vertex, fragment) {
       gl.uniform3fv(u.palms,palms);
       gl.uniform4fv(u.eyeStart,eyeStart);
       gl.uniform4fv(u.expressionLED,expressionLED);
+      gl.uniform1i(u.ledOn,ledActive);
+      gl.uniform1i(u.ledMap,6);
+      if(ledActive){
+        gl.activeTexture(gl.TEXTURE6);
+        gl.bindTexture(gl.TEXTURE_2D,ledTexture);
+        if(ledDirty){
+          gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,96,64,gl.RED,gl.UNSIGNED_BYTE,leds);
+          ledDirty=false;
+        }
+        gl.activeTexture(gl.TEXTURE0);
+      }
       gl.uniform2fv(u.lids,faceState.lids);
       gl.uniform2fv(u.gaze,faceState.gaze);
       gl.uniform1f(u.charge,faceState.charge);
@@ -6093,19 +6214,7 @@ function createShaderProgram(gl, vertex, fragment) {
         if (glasses) {
           v -= .15*u;
           u -= .38*v;
-        }
-        const frameX=Math.abs(u)-.095,frameY=Math.abs(v)-.036;
-        const panelDistance=Math.hypot(Math.max(0,frameX),Math.max(0,frameY))
-          +Math.min(0,Math.max(frameX,frameY))-.018;
-        const panel=glasses || openingID>=11 ? 1 : 1-ramp(panelDistance,-.003,.003);
-        if(!glasses && openingID<11){
-          steel+=(4*reveal-steel)*panel;
-          light*=1-panel;
-          white*=1-panel;
-          redEdge*=1-panel;
-          greenEdge*=1-panel;
-          blueEdge*=1-panel;
-        }
+        } else if (openingID<11 && Math.abs(u)<.11 && Math.abs(v)<.052) steel = 4*reveal;
         const open = faceState.lids[left ? 0 : 1];
         const pupilX = (u-(left ? -1 : 1)*(glasses ? .0145 : .029)*gx)/eyeStart[left?0:1];
         const pupilY = v-gy*(glasses ? .008 : .016);
@@ -6117,7 +6226,7 @@ function createShaderProgram(gl, vertex, fragment) {
           const age=expressionLED[3]-(left?0:.058);
           const amount=beat(age,0,.32,1.35,2);
           const cutDistance=visorDistance(expressionLED[0]-6,pupilX/.086,pupilY/.031,left);
-          dist+=amount*(1-ramp(dist,.025,.078))*Math.max(0,.031*cutDistance-dist);
+          dist+=amount*(1-ramp(Math.max(Math.abs(u)-.11,Math.abs(v)-.052),-.006,0))*Math.max(0,.031*cutDistance-dist);
         }
         if (!glasses && expressionLED[1]>0) {
           const x=left?u:-u;
@@ -6142,7 +6251,12 @@ function createShaderProgram(gl, vertex, fragment) {
           dist+=(glyph-dist)*expressionLED[1];
         }
         if (glasses) dist = Math.max(dist,.005-Math.abs(pupilX-.049-.46*pupilY));
-        const energy = panel*faceState.power*eyeStart[left?2:3]*Math.min(1,open*3)*(glasses ? .82+.17*drive[0] : 1);
+        let energy = faceState.power*eyeStart[left?2:3]*Math.min(1,open*3)*(glasses ? .82+.17*drive[0] : 1);
+        if(ledActive&&!glasses&&dist<.006){
+          const col=Math.max(0,Math.min(95,Math.floor(48+pupilX*96/.172)));
+          const row=Math.max(0,Math.min(31,Math.floor(16+pupilY*32/.062)));
+          energy*=1+(leds[(left?0:3072)+row*96+col]/128-1)*(1-ramp(dist,0,.006));
+        }
         if(!glasses && expressionLED[0]===3){
           const green=energy*expressionLED[1]*(1-ramp(dist,0,.012));
           if(green>.5){
@@ -6555,6 +6669,8 @@ function createShaderProgram(gl, vertex, fragment) {
       }
       if (event.type === 'pointermove' && lastPointerTime !== -Infinity) {
         const elapsed = (now-lastPointerTime)/1000;
+        leadX=(event.clientX-lastPointerX)/innerWidth*.38/Math.max(.008,elapsed);
+        leadY=(lastPointerY-event.clientY)/innerHeight*.38/Math.max(.008,elapsed);
         if (elapsed > 0 && Math.hypot(event.clientX-lastPointerX,event.clientY-lastPointerY)/
           (innerWidth*elapsed) > 2.5) flickAt = now;
       }
