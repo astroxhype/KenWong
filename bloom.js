@@ -2143,7 +2143,7 @@ function createShaderProgram(gl, vertex, fragment) {
         for(let i=0;i<8;i++)r[i]=.31*lovePulse(t-.07*Math.abs(i-2));
         expressionLED[0]=6;
         expressionLED[1]=warmth;
-        expressionLED[3]=beat(t,.25,.52,.89,1.26);
+
         look(side*(.72*shy-.63*peek),-.46*shy+.19*peek,warmth);
         for(let j=0;j<2;j++){
           const blink=beat(t,.98+j*.035,1.12+j*.035,1.18,1.48);
@@ -3870,16 +3870,6 @@ function createShaderProgram(gl, vertex, fragment) {
       return -1.;
     }
 
-    float heartCutout(vec2 slot,float timing,float blur){
-      vec2 p=(slot-vec2(0.,.002))/vec2(.032,.018);
-      float q=dot(p,p)-1.;
-      float f=q*q*q-p.x*p.x*p.y*p.y*p.y;
-      vec2 gradient=6.*p*q*q-vec2(2.*p.x*p.y*p.y*p.y,3.*p.x*p.x*p.y*p.y);
-      float distance=f/max(.20,length(gradient))*.030;
-      float grow=mix(-.020,.0,timing);
-      return timing*(1.-smoothstep(grow-blur,grow+blur,distance));
-    }
-
     vec3 lenses(vec3 metal, vec2 p, float pixel, bool showHousing, bool throughLens) {
       float side = sign(p.x);
       float open = p.x < 0. ? lids.x : lids.y;
@@ -3944,9 +3934,8 @@ function createShaderProgram(gl, vertex, fragment) {
         (1.-smoothstep(-pixel,pixel,lens));
       if(love){
         float fill=1.-smoothstep(-pixel,pixel,lens);
-        float hole=heartCutout(slot,expressionLED.w,max(pixel,.001));
         vec3 red=vec3(1.,.52,.34)+vec3(0.,.19,.14)*band;
-        metal=mix(metal,vec3(.028,.008,.015)+red*(1.-.52*hole),fill*glyph);
+        metal=mix(metal,vec3(.028,.008,.015)+red,fill*glyph);
       }
       return metal;
     }
@@ -5580,15 +5569,8 @@ function createShaderProgram(gl, vertex, fragment) {
           }
         }
         if(!glasses && expressionLED[0]===6){
-          const x=pupilX/.032,y=(pupilY-.002)/.018;
-          const q=x*x+y*y-1;
-          const f=q*q*q-x*x*y*y*y;
-          const dx=6*x*q*q-2*x*y*y*y,dy=6*y*q*q-3*x*x*y*y;
-          const distance=f/Math.max(.20,Math.hypot(dx,dy))*.030;
-          const timing=expressionLED[3],grow=-.020*(1-timing);
-          const hole=timing*(1-ramp(distance,grow-.001,grow+.001));
           const fill=1-ramp(dist,-.0006,.002);
-          const amount=fill*expressionLED[1]*(1-.52*hole);
+          const amount=fill*expressionLED[1];
           const glint=Math.exp(-Math.pow((pupilX-.012)/.042,2));
           redEdge+=255*amount;
           greenEdge+=(133+49*glint)*amount;
