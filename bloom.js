@@ -2616,7 +2616,9 @@ function createShaderProgram(gl, vertex, fragment) {
     }
     const shift=Math.max(roamBounds.left,Math.min(roamBounds.right,roamX+escapeShift));
     if(shift!==previousShift||roamY!==previousRoamY||(!shift&&!roamY&&bloom.style.translate)){
-      bloom.style.translate=shift||roamY?shift+'px '+roamY+'px':'';
+      const translation=shift||roamY?shift+'px '+roamY+'px':'';
+      bloom.style.translate=translation;
+      ambient.style.translate=translation;
       previousShift=shift;
       previousRoamY=roamY;
     }
