@@ -540,7 +540,7 @@ main :is(a,button) {position:relative;z-index:5}
     height:1px;
     background:linear-gradient(90deg,transparent 7%,var(--entry-a) 38%,var(--entry-eye) 50%,var(--entry-b) 62%,transparent 93%);
     box-shadow:0 0 14px var(--entry-b);
-    animation:opening-streak .51s 1.05s cubic-bezier(.19,.8,.25,1) both;
+    animation:opening-streak .65s 1.57s cubic-bezier(.19,.8,.25,1) both;
   }
   .arriving .name.ink, .arriving .intro p.ink {
     background:linear-gradient(110deg,currentColor 39%,var(--entry-a) 46%,var(--entry-eye) 49%,var(--entry-b) 52%,currentColor 59%);
@@ -566,16 +566,4 @@ main :is(a,button) {position:relative;z-index:5}
   from {color:var(--entry-a)}
   55% {color:var(--entry-eye)}
   to {color:var(--ink);filter:none}
-}
-
-@media (prefers-reduced-motion:no-preference) {
-  #bloom.on-stage canvas {
-    -webkit-mask-image:radial-gradient(ellipse closest-side,black 69%,transparent 100%);
-    mask-image:radial-gradient(ellipse closest-side,black 69%,transparent 100%);
-    animation:visor-focus 1.83s linear forwards;
-  }
-  @keyframes visor-focus {
-    0%,70% {mask-size:100% 100%;mask-position:center;mask-repeat:no-repeat}
-    100% {mask-size:210% 210%;mask-position:center;mask-repeat:no-repeat}
-  }
 }
