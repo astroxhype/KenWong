@@ -703,26 +703,54 @@ function createShaderProgram(gl, vertex, fragment) {
       restart();
     }
   }
-  function flyHome(t) {
-    if(!hero)return;
-    const fluid=openingID===11,ink=openingID===12;
-    const u=ink?ramp(t,2.12,2.9):fluid?ramp(t,1.86,2.98):Math.max(0,Math.min(1,(t-1.88)/1.10));
-    // Quintic easing makes both position and acceleration continuous at rest.
-    const glide=fluid||ink?u:u*u*u*(10+u*(-15+6*u));
+  function entranceMotion(id,t){
+    const u=Math.max(0,Math.min(1,(t-1.76)/1.22));
+    const glide=u*u*u*(10+u*(-15+6*u));
     const arc=4*glide*(1-glide);
-    const x=hero.x*(1-glide)+(fluid?hero.lift*.47*arc*Math.cos(4*glide):0);
-    const y=hero.y*(1-glide)-hero.lift*arc*(ink?.17:fluid?1.26:1);
-    // Pull out from the eye line before the original flight to the bottom center.
-    const close=fluid?1-ramp(t,.22,1.32)+.105*beat(t,1.33,1.56,1.58,1.96):
-      ink?1-.44*ramp(t,.31,.79)-.32*ramp(t,.83,1.32)-.24*ramp(t,.23,1.38)+.12*beat(t,1.5,1.69,1.72,2.04):
-      1-ramp(t,.31,1.55);
+    const reveal=beat(t,.63,1.29,1.43,2.13);
+    const sweep=Math.sin(2*Math.PI*u)*arc;
+    const brake=beat(t,2.44,2.65,2.69,2.98);
+    let x=0,y=0,roll=0,yaw=0,pitch=0,zoom=0;
+    switch(id){
+      case 0: // Prism: bank through a shallow S.
+        x=.64*sweep; y=-.52*arc; roll=.24*sweep; yaw=.28*reveal; break;
+      case 1: // Solar corona: rise and flare before descending.
+        y=-.92*reveal-.9*arc; pitch=-.33*reveal+.14*brake; zoom=.13*reveal; break;
+      case 2: // Aurora: float sideways in a long wave.
+        x=-.84*reveal-.42*arc; y=.5*sweep; roll=-.25*reveal+.16*arc; break;
+      case 3: // Crimson split: wind up and cut diagonally.
+        x=-.52*reveal+.72*arc; y=.53*reveal-.36*arc; yaw=-.51*reveal+.26*arc; roll=-.22*arc; break;
+      case 4: // Glacier: descend upright, then slide into the dock.
+        x=-.95*arc; y=.42*arc; pitch=.21*reveal-.14*brake; zoom=-.085*reveal; break;
+      case 5: // Ultraviolet: a single barrel roll, braking before contact.
+        roll=2*Math.PI*ramp(t,1.25,2.61); y=-.74*arc; yaw=-.24*arc; break;
+      case 6: // Vortex: spiral inward.
+        x=.74*arc*Math.cos(6.28*u); y=.74*sweep; roll=-.62*arc; zoom=-.16*arc; break;
+      case 7: // Black diamond: turn edge-on and square up.
+        yaw=1.04*reveal; roll=-.37*reveal; x=.49*arc; pitch=.12*brake; break;
+      case 8: // Voltage: double bank.
+        x=.48*arc*Math.sin(4*Math.PI*u); roll=.3*sweep; yaw=-.41*sweep; y=-.35*arc; break;
+      case 9: // Gilded eclipse: broad orbit.
+        x=.92*arc; y=-.64*arc; roll=.33*arc; yaw=.46*reveal; pitch=-.19*arc; break;
+      case 10: { // Pulse: two depth accents.
+        const pulse=beat(t,.93,1.12,1.16,1.39)+beat(t,1.39,1.62,1.68,2.01);
+        zoom=.14*pulse; pitch=-.2*pulse; y=-.52*pulse+.24*brake; break;
+      }
+    }
+    return {glide,x,y,roll,yaw,pitch,zoom};
+  }
+  function flyHome(t){
+    if(!hero)return;
+    const motion=hero.motion=entranceMotion(openingID,t);
+    const remaining=1-motion.glide;
+    const x=hero.x*remaining+motion.x*hero.lift;
+    const y=hero.y*remaining+motion.y*hero.lift;
+    const close=1-ramp(t,.31,1.55);
     cameraDistance=3.6-1.48*close;
-    const scale=(1+(hero.scale-1)*(1-glide)+.035*arc)*(1+1.33*close);
+    const scale=(1+(hero.scale-1)*remaining)*(1+1.33*close)*(1+motion.zoom);
     modelScale=.71+.12*ramp(t,2.22,2.85);
-    const surface=canvas.hidden ? softwareCanvas : canvas;
-    const pull=fluid?.076*beat(t,.52,.86,.9,1.32)-.052*beat(t,1.33,1.52,1.57,1.94):0;
-    const bank=ink?-.085*beat(t,.44,.58,.99,1.18)+.063*beat(t,1.61,1.69,1.77,2.04):0;
-    surface.style.transform=u===1?'':'translate3d('+x+'px,'+y+'px,0) rotate('+bank+'rad) scale('+scale*(1+pull)+','+scale/(1+pull)+')';
+    const surface=canvas.hidden?softwareCanvas:canvas;
+    surface.style.transform=remaining===0?'':'translate3d('+x+'px,'+y+'px,0) scale('+scale+')';
   }
   let openingPrepared=false;
   let cornerExitAt=Infinity;
@@ -2614,6 +2642,11 @@ function createShaderProgram(gl, vertex, fragment) {
     }
     if(!hero)modelScale=.83;
     startupPose();
+    if(hero?.motion){
+      faceState.tilt[0]+=hero.motion.yaw;
+      faceState.tilt[1]+=hero.motion.pitch;
+      faceState.tilt[2]+=hero.motion.roll;
+    }
     performAct(now);
     sleepPose(now);
     wakePose(now);
