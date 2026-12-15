@@ -1188,6 +1188,19 @@ function createShaderProgram(gl, vertex, fragment) {
     finishLighting(now);
     sleepLights(now);
     wakeLights(now);
+    if(act?.name==='love'){
+      const t=(now-act.start)/1000;
+      const fade=beat(t,0,.39,3.72,acts.love);
+      for(let i=0;i<8;i++){
+        const delay=Math.acos(axes[i][1])*.108;
+        const pulse=lovePulse(t-delay);
+        const color=[1,.025+.29*pulse,.18+.32*pulse,.45+.55*pulse];
+        for(let c=0;c<4;c++){
+          const k=i*4+c;
+          lamps[k]+=(color[c]-lamps[k])*fade;
+        }
+      }
+    }
     drive[0] = lamps[35];
     drive[1] = wave;
     drive[2] = kick;
@@ -1537,7 +1550,7 @@ function createShaderProgram(gl, vertex, fragment) {
       else if(act.name==='handshake')setLamp(i,spectrumAt((t*.75+i/8)%1),1.24,1,beat(t,0,.28,1.85,2.51));
     }
   }
-  const acts={overclock:2.89,cloak:6.86,aware:3.15,repair:2.65,handshake:2.61,orbit:2.32,swell:2.32,cascade:2.32,draw:2.32,stamp:2.32,echo:2.32,knock:1.81,love:2.65,happy:1.85,dizzy:3.2,sneeze:2.48,shy:3.15,
+  const acts={overclock:2.89,cloak:6.86,aware:3.15,repair:2.65,handshake:2.61,orbit:2.32,swell:2.32,cascade:2.32,draw:2.32,stamp:2.32,echo:2.32,knock:1.81,love:4.45,happy:1.85,dizzy:3.2,sneeze:2.48,shy:3.15,
     nightmare:2.95,bored:2.62,copy:1.72,equalizer:2.42,
     return:1.78,escape:3.24,disco:6.4};
   const reactionArms=new Float32Array(8), expressionLED=new Float32Array(4);
@@ -1756,6 +1769,29 @@ function createShaderProgram(gl, vertex, fragment) {
       travelX=e.clientX;travelY=e.clientY;spinAt=now;
     }
   });
+  // Count touch releases because mobile browsers can reset click.detail between taps.
+  let touchCount=0, previousTouch=-Infinity, loveClickUntil=-Infinity;
+  let savedLighting;
+  function loveTap(event,now){
+    if(event?.pointerType!=='touch') return;
+    if(event.type!=='pointerup'||dragged||gripDuration>300||hero||dj||flight.active||outro||reduce.matches){
+      touchCount=0;
+      return;
+    }
+    if(now-previousTouch>390) touchCount=0;
+    previousTouch=now;
+    if(!touchCount) savedLighting={modeIndex,entryTheme,lightingTime};
+    if(++touchCount<3) return;
+    touchCount=0;
+    loveClickUntil=now+400;
+    ({modeIndex,entryTheme,lightingTime}=savedLighting);
+    lastKnock=lastTap=-Infinity;
+    gesture.count=0;
+    noteInput(now);
+    react('love',now);
+    bloom.setAttribute('aria-label',modes[modeIndex].name+' lighting. Triple tap for Love Mode. Drag to move.');
+  }
+
   function tapReaction(e){
     const now=performance.now();
     const twice=e.detail && now-lastKnock<350 && Math.hypot(e.clientX-knockX,e.clientY-knockY)<28;
@@ -2096,8 +2132,12 @@ function createShaderProgram(gl, vertex, fragment) {
     }
     switch(name){
       case 'love': {
-        const red = beat(t,0,.27,2.26,duration);
-        const cutout = beat(t,.39,.64,2.05,2.33);
+        const red = beat(t,0,.27,3.94,duration);
+        const cutout = beat(t,.39,.64,3.67,4.06);
+        const pulse=lovePulse(t);
+        p[2]+=.12*red*sin(1.8*t);
+        o[1]+=.046*pulse+.034*red;
+        for(let i=0;i<8;i++)r[i]=.85*lovePulse(t-.08*Math.abs(i-2));
         expressionLED[0]=6;
         expressionLED[1]=red;
         expressionLED[3]=cutout;
@@ -5640,6 +5680,80 @@ function createShaderProgram(gl, vertex, fragment) {
     nextSweep = now+9000+Math.random()*4000;
   }
   let cloakTime=0,cloakAmount=0;
+  function lovePulse(t){
+    const phase=t%1.37;
+    return beat(phase,.12,.27,.29,.52)*.56+beat(phase,.43,.61,.65,1.14);
+  }
+
+  // Two moving tips trace the heart from the notch to the point.
+  let loveLayer;
+  function drawLove(now){
+    if(act?.name!=='love'){
+      if(loveLayer) loveLayer.hidden=true;
+      return;
+    }
+    if(!loveLayer){
+      loveLayer=document.createElement('canvas');
+      loveLayer.setAttribute('aria-hidden','true');
+      loveLayer.style.cssText='position:fixed;pointer-events:none;z-index:8';
+      document.body.append(loveLayer);
+    }
+    const t=(now-act.start)/1000;
+    const box=bloom.getBoundingClientRect();
+    const size=box.width*1.58;
+    const pixels=Math.min(1500,Math.round(size*Math.min(2,devicePixelRatio)));
+    if(loveLayer.width!==pixels)loveLayer.width=loveLayer.height=pixels;
+    loveLayer.hidden=false;
+    const style=loveLayer.style;
+    style.width=style.height=size+'px';
+    style.left=box.left-.29*box.width+'px';
+    style.top=box.top-.38*box.width+'px';
+    const ctx=loveLayer.getContext('2d');
+    if(!ctx)return;
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.clearRect(0,0,pixels,pixels);
+    ctx.setTransform(pixels/158,0,0,pixels/158,pixels*.5,pixels*.5);
+    ctx.globalCompositeOperation='lighter';
+    const fade=beat(t,.28,.72,3.39,4.32);
+    const pulse=lovePulse(t);
+    const scale=3.29+.16*pulse;
+    const progress=ramp(t,.31,1.86);
+    const tail=ramp(t,2.64,4.16);
+    for(const side of [-1,1]){
+      const path=new Path2D();
+      for(let i=0;i<=90;i++){
+        const a=Math.PI*(tail+(progress-tail)*i/90);
+        const x=side*16*Math.sin(a)**3*scale;
+        const y=-(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))*scale;
+        if(i===0)path.moveTo(x,y);else path.lineTo(x,y);
+        if(i===90 && progress<1){
+          ctx.fillStyle='#fff0ec';
+          ctx.globalAlpha=fade;
+          ctx.beginPath();ctx.arc(x,y,.82,0,Math.PI*2);ctx.fill();
+        }
+      }
+      for(const [width,alpha,color] of [[3,.08,'#ff1553'],[1.3,.27,'#ff2267'],[.34,.83,'#ff90ad']]){
+        ctx.lineWidth=width;
+        ctx.strokeStyle=color;
+        ctx.globalAlpha=fade*alpha*(.74+.26*pulse);
+        ctx.stroke(path);
+      }
+      for(let i=0;i<28;i++){
+        const age=t-.52-i*.075;
+        if(age<0||age>1.86)continue;
+        const a=i*2.4;
+        const x=side*(34+18*Math.sin(a)+age*8);
+        const y=19+20*Math.cos(a)-age*(30+9*Math.sin(a));
+        const radius=(.68+.42*Math.cos(a))*beat(age,0,.28,.83,1.86);
+        ctx.globalAlpha=fade;
+        ctx.fillStyle=i%3?'#ff638b':'#ffe4d8';
+        ctx.beginPath();
+        ctx.moveTo(x-radius,y);ctx.lineTo(x,y-radius*1.8);
+        ctx.lineTo(x+radius,y);ctx.lineTo(x,y+radius*1.8);ctx.fill();
+      }
+    }
+  }
+
   function updateVfx(now) {
     cloakTime=act?.name==='cloak'&&!reduce.matches&&!hero&&!dj&&!nap?(now-act.start)*.001:0;
     cloakAmount=cloakCoverage(cloakTime);
@@ -5761,6 +5875,7 @@ function createShaderProgram(gl, vertex, fragment) {
     fitCloakStage(now);
     paint();
     renderAlloy(now,dt);
+    drawLove(now);
     updateMascotHitArea();
     paintedAt=now;
     pacing.cost+=(performance.now()-started-pacing.cost)*.12;
@@ -6130,6 +6245,7 @@ function createShaderProgram(gl, vertex, fragment) {
     dragPointer = null;
     releasedAt = performance.now();
     gripDuration = releasedAt-gripAt;
+    loveTap(event,releasedAt);
     if(event?.type==='pointerup' && grip.rotate && spinDistance>bloom.clientWidth*1.72 && releasedAt-spinAt<450) react('dizzy',releasedAt);
     if(dragged&&!grip.rotate){
       grip.dropped=releasedAt;
@@ -6148,7 +6264,7 @@ function createShaderProgram(gl, vertex, fragment) {
   window.addEventListener('pointercancel',releaseDrag,true);
   window.addEventListener('blur',releaseDrag);
   bloom.addEventListener('click',event => {
-    if (dragged && event.detail) event.stopImmediatePropagation();
+    if (event.detail && (dragged || performance.now()<loveClickUntil)) event.stopImmediatePropagation();
   },true);
   bloom.onclick = event => {
     if(outro) return finishOutro(true);
