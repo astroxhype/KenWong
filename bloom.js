@@ -429,6 +429,42 @@ function createShaderProgram(gl, vertex, fragment) {
     beats = Math.max(0,seconds * Number(track.dataset.bpm)/60);
     bounce = Math.pow(.5+.5*Math.cos(beats*Math.PI*2),3);
   }
+  // Each palette has a base, a moving accent and a visor highlight.
+  const djPalettes=[
+    [[37,22,124],[84,177,255],[174,221,255]], // cobalt and ice
+    [[99,18,151],[233,74,207],[250,171,236]], // violet and rose
+    [[12,79,92],[41,228,182],[156,255,226]], // petrol blue and mint
+    [[106,26,74],[255,114,96],[255,207,156]], // plum and coral
+    [[33,43,188],[187,61,255],[219,162,255]], // electric violet
+    [[187,20,67],[255,151,36],[255,223,142]], // red and amber
+    [[11,120,178],[76,255,197],[182,255,234]], // cyan and mint
+    [[141,20,181],[253,54,115],[255,178,207]] // magenta and hot pink
+  ];
+  function updateDJPalette(blend){
+    const phrase=Math.floor(beats/8);
+    const energy=dj.energy??.6;
+    const brightness=(.37+.32*energy+.28*bounce)*(1-.44*(dj.hush??0));
+    let palette=dj.palette;
+    if(!palette || palette.phrase!==phrase){
+      const pool=energy>=.69?djPalettes.slice(4):djPalettes.slice(0,4);
+      const choices=pool.filter(colors=>colors!==palette?.next);
+      const next=choices[Math.floor(Math.random()*choices.length)];
+      palette=dj.palette={phrase,from:palette?.next??next,next};
+    }
+    const crossfade=ramp(beats-phrase*8,0,1.65);
+    const base=fadeColor(palette.from[0],palette.next[0],crossfade);
+    const accent=fadeColor(palette.from[1],palette.next[1],crossfade);
+    const visor=fadeColor(palette.from[2],palette.next[2],crossfade);
+    const burst=dj.burst??0;
+    for(let i=0;i<8;i++){
+      const phase=i*Math.PI/4-beats*Math.PI/2;
+      const chase=.5+.5*Math.cos(phase);
+      const level=Math.min(1,brightness+burst*(.18+.28*chase));
+      setLamp(i,fadeColor(base,accent,.14+.70*chase+.16*bounce),level,level,blend);
+    }
+    setLamp(8,fadeColor(accent,visor,.66+.34*bounce),.72+.16*bounce+.12*burst,1,blend);
+  }
+
   let lightingTime = 0;
   let impactTime = -Infinity;
   const styleMemo=new WeakMap();
@@ -1103,7 +1139,9 @@ function createShaderProgram(gl, vertex, fragment) {
     if (!still) lightingTime += dt*.001*(1+Math.abs(pose.yaw)*.9+kick*1.35+boost*1.9);
     const t = still ? 0 : lightingTime;
     let wave = -1;
-    if(rainbow) {
+    if(dj && !still){
+      updateDJPalette(blend);
+    } else if(rainbow) {
       for(let i=0;i<9;i++) setLamp(i,spectrumAt(t*.55+i/8),1,.81+.19*Math.cos(i*2+t*11),blend);
     } else if(outro && outro.diva && !still) {
       const age=(now-outro.start)/1000;
