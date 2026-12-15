@@ -2324,6 +2324,56 @@ function createShaderProgram(gl, vertex, fragment) {
     nextExpressionAt = t+6+Math.random()*6;
   }
 
+  // The twelve visor cuts use IDs 7–18. Keep the glyph channel free for reactions.
+  const visorDeck=[];
+  let visorStart=-Infinity, nextVisor=0, visorStyle=0;
+  function animateVisor(t){
+    if(hero || held || nap || waking || act || dj || outro || flight.active ||
+       shadeAlpha>0 || reduce.matches || expressionLED[0] || t<2){
+      nextVisor=t+.7;
+      visorStart=-Infinity;
+      return;
+    }
+    if(t>=nextVisor){
+      if(!visorDeck.length){
+        for(let i=1;i<=12;i++) visorDeck.push(i);
+        for(let i=11;i>0;i--){
+          const j=Math.floor(Math.random()*(i+1));
+          [visorDeck[i],visorDeck[j]]=[visorDeck[j],visorDeck[i]];
+        }
+        if(visorDeck[11]===visorStyle) visorDeck.reverse();
+      }
+      visorStyle=visorDeck.pop();
+      visorStart=t;
+      nextVisor=t+3.6+Math.random()*1.8;
+    }
+    const age=t-visorStart;
+    if(age>=2.1)return;
+    expressionLED[0]=6+visorStyle;
+    expressionLED[3]=age;
+  }
+
+  function visorDistance(style,u,v,left){
+    const line=(center,width)=>Math.abs(v-center)-width;
+    const flare=(c,w)=>Math.exp(-((u-c)**2)/(w*w));
+    const cut=c=>.054-Math.abs(u-.21*v-c);
+    switch(style){
+      case 1: return left?line(.23-.49*u*u,.12+.09*(1-u)):line(-.14+.24*u,.47-.16*u); // Cocky
+      case 2: return Math.max(line(.16*u,.33+.23*u),cut(.48),cut(.74)); // Razor focus
+      case 3: return Math.min(line(.24-.55*u*u,.17),line(-.34-.35*u*u,.11)-.41*u); // Sinister grin
+      case 4: return left?line(-.18+.11*u,.12):line(.37-.64*u*u,.32+.19*u); // Unbothered
+      case 5: return Math.max(line(.04,.72),.34-Math.abs(v-.62*Math.tanh(3*u))); // Venom
+      case 6: return line(.54*Math.tanh(3*(u+.12))-.08,.17+.32*flare(-.56,.43)); // Cold stare
+      case 7: return Math.min(line(.15,.15),Math.max(line(-.37,.14),.05-u),Math.max(line(.64,.11),.4-u)); // Overdrive
+      case 8: return line(-.22+.48*u*u,.19+.5*flare(left?-.53:.53,.39)); // Judgment
+      case 9: return Math.max(line(.06,.6-.24*u),.16-Math.abs(u+.29*v-.6)); // Precision
+      case 10: return line(.12+.31*Math.cos(3.3*u),.16+.48*flare(.58,.32)); // Mischief
+      case 11: return Math.min(line(.56*u,.12+.14*(1-u)),line(-.56*u,.13+.1*u)); // System overload
+      case 12: return Math.max(line(-.22+.31*u,.24+.21*flare(-.65,.54)),.033-Math.abs(u-.18*v-.61)); // Silent rage
+      default: return -1;
+    }
+  }
+
   function animateFace(now, t, dt) {
     const still = reduce.matches;
     updateShades(now,still);
@@ -2547,6 +2597,7 @@ function createShaderProgram(gl, vertex, fragment) {
     faceState.hud[0] = shadeHudX;
     faceState.hud[1] = shadeHudY;
     gesturePose(now,dt);
+    animateVisor(t);
     protest(now);
     updateRotation();
     catchPoint();
@@ -3778,6 +3829,27 @@ function createShaderProgram(gl, vertex, fragment) {
       return 1.-smoothstep(1.2,3.4+min(3.,px*750.),d);
     }
 
+    float ledLine(float v,float center,float width){return abs(v-center)-width;}
+    float ledFlare(float u,float c,float w){float x=(u-c)/w;return exp(-x*x);}
+    float ledCut(float u,float v,float c){return .054-abs(u-.21*v-c);}
+    float visorDistance(int style,float u,float v,bool left){
+      switch(style){
+        case 1: return left?ledLine(v,.23-.49*u*u,.12+.09*(1.-u)):ledLine(v,-.14+.24*u,.47-.16*u);
+        case 2: return max(ledLine(v,.16*u,.33+.23*u),max(ledCut(u,v,.48),ledCut(u,v,.74)));
+        case 3: return min(ledLine(v,.24-.55*u*u,.17),ledLine(v,-.34-.35*u*u,.11)-.41*u);
+        case 4: return left?ledLine(v,-.18+.11*u,.12):ledLine(v,.37-.64*u*u,.32+.19*u);
+        case 5: return max(ledLine(v,.04,.72),.34-abs(v-.62*tanh(3.*u)));
+        case 6: return ledLine(v,.54*tanh(3.*(u+.12))-.08,.17+.32*ledFlare(u,-.56,.43));
+        case 7: return min(ledLine(v,.15,.15),min(max(ledLine(v,-.37,.14),.05-u),max(ledLine(v,.64,.11),.4-u)));
+        case 8: return ledLine(v,-.22+.48*u*u,.19+.5*ledFlare(u,left?-.53:.53,.39));
+        case 9: return max(ledLine(v,.06,.6-.24*u),.16-abs(u+.29*v-.6));
+        case 10: return ledLine(v,.12+.31*cos(3.3*u),.16+.48*ledFlare(u,.58,.32));
+        case 11: return min(ledLine(v,.56*u,.12+.14*(1.-u)),ledLine(v,-.56*u,.13+.1*u));
+        case 12: return max(ledLine(v,-.22+.31*u,.24+.21*ledFlare(u,-.65,.54)),.033-abs(u-.18*v-.61));
+      }
+      return -1.;
+    }
+
     float heartCutout(vec2 slot,float timing,float blur){
       vec2 p=(slot-vec2(0.,.002))/vec2(.040,.024);
       float q=dot(p,p)-1.;
@@ -3819,6 +3891,12 @@ function createShaderProgram(gl, vertex, fragment) {
         lens = max(lens,.005-slash);
       }
 
+      if(!throughLens && expressionLED.x>=7. && lens<.08){
+        float age=expressionLED.w-(side>0. ? .058 : 0.);
+        float amount=smoothstep(0.,.32,age)*(1.-smoothstep(1.35,2.,age));
+        float cutDistance=visorDistance(int(expressionLED.x)-6,slot.x/.086,slot.y/.031,side<0.);
+        lens=mix(lens,max(lens,.031*cutDistance),amount);
+      }
       float glyph=throughLens ? 0. : expressionLED.y;
       bool love=!throughLens && expressionLED.x==6.;
       if(glyph>0. && !love) {
@@ -5432,6 +5510,12 @@ function createShaderProgram(gl, vertex, fragment) {
         const dx=Math.abs(pupilX)-(glasses ? .083 : .086)*(1-.22*faceState.focus)+corner;
         const dy=Math.abs(pupilY)-(glasses ? .012 : .031)*open+corner;
         let dist=Math.hypot(Math.max(dx,0),Math.max(dy,0))+Math.min(0,Math.max(dx,dy))-corner;
+        if(!glasses && expressionLED[0]>=7 && dist<.08){
+          const age=expressionLED[3]-(left?0:.058);
+          const amount=beat(age,0,.32,1.35,2);
+          const cutDistance=visorDistance(expressionLED[0]-6,pupilX/.086,pupilY/.031,left);
+          dist+=amount*Math.max(0,.031*cutDistance-dist);
+        }
         if (!glasses && expressionLED[1]>0 && expressionLED[0]!==6) {
           const x=left?u:-u;
           let glyph;
