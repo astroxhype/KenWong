@@ -101,9 +101,14 @@ function createShaderProgram(gl, vertex, fragment) {
     {name:'Spectrum'}, {name:'Turbine'}, {name:'Pursuit'}, {name:'Reactor'},
     {name:'Ice',rgb:[84,188,255]}, {name:'Lime',rgb:[188,249,48]},
     {name:'Crimson',rgb:[255,52,36]}, {name:'Titanium',rgb:[220,231,255]},
+    {name:"Thermal",rgb:[255,103,22]},
     ...["Aurora","Interceptor","Ultraviolet","Solar flare","Liquid spectrum","Neon eclipse","Electric storm","Blood moon","Adaptive RGB","Circadian","Venetian blinds","Camera flash","Light absorption","Sodium Vapor"].map(name=>({name,studio:true}))
   ];
-  let modeIndex = 0;
+  const thermalMode=modes.findIndex(mode=>mode.name==='Thermal');
+  let modeIndex=window.location?.hash==='#thermal'?thermalMode:0;
+  function thermalActive(){
+    return modeIndex===thermalMode && !hero && !dj && !outro;
+  }
   // Beat, travel, height, yaw, nod, roll. Repeated poses hold the line.
   const routines = [
     // Runway cross-step and chin lift
@@ -2289,12 +2294,12 @@ function createShaderProgram(gl, vertex, fragment) {
     const height=bloom.clientHeight||width;
     const dockX=bloom.offsetLeft??innerWidth-width;
     const dockY=bloom.offsetTop??innerHeight-height;
-    const inset=8;
+    const inset=-width*.14;
     const left=x+inset-dockX;
     const bottom=Math.max(y-dockY,y+h-height-inset-dockY);
     const signatureBottom=document.querySelector('.signature')?.getBoundingClientRect().bottom??y;
     const top=Math.min(bottom,Math.max(y,signatureBottom+8)-dockY);
-    roamBounds={left,right:Math.max(left,x+w-width-inset-dockX+width*.12),top,bottom:bottom+height*.34};
+    roamBounds={left,right:Math.max(left,x+w-width-inset-dockX),top,bottom};
   }
 
   function constrainMascotPosition(){
@@ -3783,6 +3788,7 @@ function createShaderProgram(gl, vertex, fragment) {
     uniform vec2 hud;
     uniform vec4 vfx,studio,optics,storm,eclipse;
     uniform vec2 cloakState;
+    uniform bool thermalView;
 
     // Sample the field in object coordinates so each joint carries its own highlight.
     vec4 opticalSkin(vec3 surfaceColor, vec3 normal, vec3 point, float amount, float time) {
@@ -4360,6 +4366,16 @@ function createShaderProgram(gl, vertex, fragment) {
       }
       float noise = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.00583))));
       color = vec4(base+(noise-.5)*.009*shellReveal, 1.);
+      if(thermalView){
+        float hot=max(base.r,max(base.g,base.b));
+        float heat=.04+.18*max(N.z,0.)+.43*min(1.5,hot);
+        if(material>1)heat+=.27+.08*sin(vfx.y*3.+local.y*18.);
+        vec3 infrared=mix(vec3(.025,.008,.14),vec3(.10,.07,.83),smoothstep(.05,.32,heat));
+        infrared=mix(infrared,vec3(.88,.015,.25),smoothstep(.32,.58,heat));
+        infrared=mix(infrared,vec3(1.,.53,.02),smoothstep(.58,.76,heat));
+        infrared=mix(infrared,vec3(1.,1.,.80),smoothstep(.76,.96,heat));
+        color.rgb=infrared*(.975+.025*sin(gl_FragCoord.y*2.36));
+      }
       if(cloakState.x>0.) color=opticalSkin(base,N,local,cloakState.x,cloakState.y);
     }`;
 
@@ -4782,7 +4798,7 @@ function createShaderProgram(gl, vertex, fragment) {
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
     const locations = {};
-    for (const key of ['rotation','offset','gaze','lids','charge','focus','scan','power','pigment','layer','wear','glint','shadow','hinge','visor','hud','vfx','cloakState','studio','optics','storm','eclipse']) {
+    for (const key of ['rotation','offset','gaze','lids','charge','focus','scan','power','pigment','layer','wear','glint','shadow','hinge','visor','hud','vfx','cloakState','thermalView','studio','optics','storm','eclipse']) {
       locations[key] = gl.getUniformLocation(program,key);
     }
     locations.finger=gl.getUniformLocation(program,'finger');
@@ -5103,6 +5119,7 @@ function createShaderProgram(gl, vertex, fragment) {
       gl.uniform3fv(u.drive,drive);
       gl.uniform4fv(u.vfx,vfx);
       gl.uniform2f(u.cloakState,cloakAmount,cloakTime);
+      gl.uniform1i(u.thermalView,thermalActive()?1:0);
       gl.uniform4fv(u.studio,studio);gl.uniform4fv(u.optics,optics);gl.uniform4fv(u.storm,storm);gl.uniform4fv(u.eclipse,eclipse);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.uniform1f(u.layer,0);
@@ -5560,6 +5577,13 @@ function createShaderProgram(gl, vertex, fragment) {
         const hue=6.28318*(.38*rx+.66*ry);
         for(let ch=0;ch<3;ch++) pixels[index+ch]+=(6+18*sky)*(.5+.5*Math.cos(hue+ch*2.094));
       }
+      if(thermalActive() && !glasses){
+        const hot=Math.max(pixels[index],pixels[index+1],pixels[index+2])/255;
+        const heat=.04+.18*Math.max(nz,0)+.58*hot+(part && part%3!==1?.26:0);
+        pixels[index]=8+247*ramp(heat,.28,.62);
+        pixels[index+1]=10+245*ramp(heat,.55,.9);
+        pixels[index+2]=36+172*ramp(heat,.05,.32)-190*ramp(heat,.32,.68)+184*ramp(heat,.78,.96);
+      }
       pixels[index+3] = 255;
       return true;
     }
@@ -5744,8 +5768,8 @@ function createShaderProgram(gl, vertex, fragment) {
     const viewportY=viewport?.offsetTop??0;
     const left=Math.max(0,viewportX-box.left);
     const top=Math.max(0,viewportY-box.top);
-    const right=Math.min(size,viewportX+(viewport?.width??innerWidth)-box.left+Math.max(0,roamX));
-    const bottom=Math.min(size,viewportY+(viewport?.height??innerHeight)-box.top+Math.max(0,roamY));
+    const right=Math.min(size,viewportX+(viewport?.width??innerWidth)-box.left+size*.14);
+    const bottom=Math.min(size,viewportY+(viewport?.height??innerHeight)-box.top+size*.14);
     const margin=6;
     if(right-left<=2*margin || bottom-top<=2*margin)return;
     const r=rotation;
