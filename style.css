@@ -34,30 +34,24 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 .light {
-  pointer-events: none;
-  position: fixed;
-  right: 0;
-  bottom: 0;
-  width: calc(var(--size) * 1.6);
-  height: calc(var(--size) * 1.25);
+  position:fixed;
+  pointer-events:none;
+  width:calc(var(--size) * 1.75);
+  height:calc(var(--size) * 1.55);
+}
+.light::before,.light::after {
+  content:"";
+  position:absolute;
+  inset:0;
 }
 .light::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-color: var(--accent);
-  -webkit-mask-image: radial-gradient(ellipse 73% 80% at 84% 99%, #000 0%, transparent 94%);
-  mask-image: radial-gradient(ellipse 73% 80% at 84% 99%, #000 0%, transparent 94%);
-  opacity: .2;
+  background:radial-gradient(ellipse 49% 48% at 50% 52%,var(--accent),transparent 100%);
+  opacity:.23;
 }
 .light::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(ellipse 42% 57% at 77% 72%, var(--top, transparent), transparent),
-    radial-gradient(ellipse 39% 48% at 54% 96%, var(--left, transparent), transparent);
-  opacity: .16;
+  background:radial-gradient(ellipse 30% 35% at 66% 44%,var(--top,transparent),transparent),
+    radial-gradient(ellipse 31% 33% at 35% 61%,var(--left,transparent),transparent);
+  opacity:.19;
 }
 main {
   position: relative;
@@ -330,7 +324,7 @@ section h2 {
   main { padding-block: clamp(34px, 6svh, 68px) calc(var(--size) * .68); }
   .intro p { font-size: 16px; }
   h1 { font-size: 23px; }
-  .light { width: 100%; height: calc(var(--size) * .94); }
+
   section { margin-top: 29px; }
   .signature { margin-top: 28px; width: 78px; }
   #status { position: absolute; top: 100%; }
@@ -541,3 +535,10 @@ main :is(a,button) {position:relative;z-index:5}
     transition: transform .68s cubic-bezier(.21,.8,.28,1);
   }
 }
+
+#rig,.light {
+  inset:0 auto auto 0;
+  will-change:transform;
+  pointer-events:none;
+}
+#rig {background:radial-gradient(ellipse 48% 35% at 50% 57%,color-mix(in srgb,var(--pool) 35%,transparent),transparent)}

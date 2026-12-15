@@ -4918,7 +4918,8 @@ function createShaderProgram(gl, vertex, fragment) {
           vec4 base = texture(source,uv);
           base.rgb = safe(base.rgb);
           base.a = isnan(base.a) ? 0. : clamp(base.a,0.,1.);
-          float edge = smoothstep(0.,.16,uv.x)*smoothstep(0.,.16,1.-uv.y);
+          vec2 border = min(uv,1.-uv);
+          float edge = smoothstep(0.,.16,border.x)*smoothstep(0.,.16,border.y);
           vec3 glow = texture(bloom,uv).rgb*strength.x
             + texture(flare,uv).rgb*strength.y*mix(vec3(.55,.78,1.),tint,.5)
             + texture(shafts,uv).rgb*strength.z*mix(tint,vec3(1.),.25);
@@ -5713,6 +5714,26 @@ function createShaderProgram(gl, vertex, fragment) {
     faceState.offset.fill(0);
   }
 
+  const lightPosition={x:0,y:0,ready:false};
+  function followMascotLight(dt){
+    const surface=canvas.hidden?softwareCanvas:canvas;
+    const box=surface.getBoundingClientRect();
+    if(!box.width)return;
+    const x=box.left+box.width*.5*(1+faceState.offset[0]);
+    const y=box.top+box.height*.5*(1-faceState.offset[1]);
+    // The core stays attached to the shell. Only the outer spill trails it.
+    const follow=lightPosition.ready&&!reduce.matches?1-Math.exp(-dt/68):1;
+    lightPosition.ready=true;
+    lightPosition.x+=(x-lightPosition.x)*follow;
+    lightPosition.y+=(y-lightPosition.y)*follow;
+    const lag=box.width*.055;
+    const limit=value=>Math.max(-lag,Math.min(lag,value));
+    const move=(node,cx,cy)=>setStyle(node,'transform',
+      'translate3d('+cx.toFixed(2)+'px,'+cy.toFixed(2)+'px,0) translate(-50%,-50%)');
+    move(rig,x,y);
+    move(ambient,x+limit(lightPosition.x-x),y+limit(lightPosition.y-y));
+  }
+
   function keepMascotInFrame(){
     if(hero || wideStage || cornerPerch)return;
     const box=bloom.getBoundingClientRect();
@@ -5789,6 +5810,7 @@ function createShaderProgram(gl, vertex, fragment) {
     updateVfx(now);
     fitCloakStage(now);
     keepMascotInFrame();
+    followMascotLight(dt);
     paint();
     renderAlloy(now,dt);
     updateMascotHitArea();
