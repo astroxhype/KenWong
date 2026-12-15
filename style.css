@@ -611,3 +611,17 @@ svg.stack-light {
 @media (prefers-reduced-motion: no-preference) {
   .arriving main { animation: wait-for-opening 5.30s step-end; }
 }
+
+@keyframes reveal-opening-control {
+  from { opacity: 0; visibility: hidden; }
+  to { opacity: 1; visibility: visible; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arriving #sound,
+  .arriving .socials {
+    visibility: hidden;
+    animation: reveal-opening-control .24s ease-out both;
+  }
+  .arriving #sound { animation-delay: 6.11s; }
+  .arriving .socials { animation-delay: 6.33s; }
+}
