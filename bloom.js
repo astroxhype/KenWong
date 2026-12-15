@@ -598,29 +598,6 @@ function createShaderProgram(gl, vertex, fragment) {
   let scrollAt = -Infinity;
   let scrollKick = 0;
   let scrollY = window.scrollY;
-  const mini={active:false,amount:0,speed:0,lift:0,velocity:0,drive:0};
-  function updateMini(now,dt){
-    if(hero || dj || outro || flight.active || act?.name==='cloak')mini.active=false;
-    const target=mini.active?1:0;
-    if(reduce.matches){
-      mini.amount=target;
-      mini.speed=mini.lift=mini.velocity=mini.drive=0;
-      return;
-    }
-    const drive=mini.active?mini.drive*Math.exp(-Math.max(0,now-scrollAt)/90):0;
-    const steps=Math.ceil(Math.min(dt,80)/8);
-    for(let i=0;i<steps;i++){
-      const h=Math.min(dt,80)/steps/1000;
-      mini.speed+=((target-mini.amount)*136-23*mini.speed)*h;
-      mini.amount+=mini.speed*h;
-      mini.velocity+=((drive-mini.lift)*110-14*mini.velocity)*h;
-      mini.lift+=mini.velocity*h;
-    }
-    if(Math.abs(target-mini.amount)<.001 && Math.abs(mini.speed)<.01){
-      mini.amount=target;
-      mini.speed=0;
-    }
-  }
   let hoverTarget = null;
   let focusTarget = null;
   let touchTargetX = 0;
@@ -1071,7 +1048,7 @@ function createShaderProgram(gl, vertex, fragment) {
     for(let i=0;i<8;i++){
       const tank=tanks[i], [x,y]=axes[i],k=4*i;
       // Project world up onto the two local axes of the telescoping sleeve.
-      const gravity=.65*gesture.roll+.022*mini.velocity*x+Math.atan2(rotation[1]*x+rotation[4]*y,rotation[4]*x-rotation[1]*y);
+      const gravity=.65*gesture.roll+Math.atan2(rotation[1]*x+rotation[4]*y,rotation[4]*x-rotation[1]*y);
       if(tank.angle===null || reduce.matches) tank.angle=gravity;
       const delta=gravity-tank.angle;
       const lag=Math.atan2(Math.sin(delta),Math.cos(delta));
@@ -2361,13 +2338,6 @@ function createShaderProgram(gl, vertex, fragment) {
     roamY=clamp(roamY,top,bottom);
     roamStride=0;
     if(leaveCorner(now))return;
-    if(mini.active && !held && now>=nextRoam){
-      const ease=reduce.matches?1:1-Math.exp(-dt*6);
-      roamX*=1-ease;
-      roamY*=1-ease;
-      roamDuration=roamVelocity=roamVelocityY=0;
-      return;
-    }
     if(document.hidden||reduce.matches||dj||outro||hero||flight.active||held||nap||waking){
       roamDuration=0;
       roamVelocity=roamVelocityY=0;
@@ -2763,15 +2733,6 @@ function createShaderProgram(gl, vertex, fragment) {
     gesturePose(now,dt);
     animateVisor(t);
     protest(now);
-    if(mini.amount && !hero){
-      const amount=Math.min(1,Math.max(0,mini.amount));
-      const shrink=.63*amount;
-      modelScale*=1-shrink;
-      faceState.offset[0]=faceState.offset[0]*(1-shrink)+.55*amount;
-      faceState.offset[1]=faceState.offset[1]*(1-shrink)-.50*amount+.105*mini.lift;
-      faceState.tilt[1]+=.19*mini.lift;
-      faceState.tilt[2]+=.012*mini.velocity;
-    }
     updateRotation();
     catchPoint();
     drawWake(now);
@@ -5871,7 +5832,7 @@ function createShaderProgram(gl, vertex, fragment) {
     const lag=box.width*.055;
     const limit=value=>Math.max(-lag,Math.min(lag,value));
     const move=(node,cx,cy)=>setStyle(node,'transform',
-      'translate3d('+cx.toFixed(2)+'px,'+cy.toFixed(2)+'px,0) translate(-50%,-50%) scale('+(1-.63*mini.amount).toFixed(3)+')');
+      'translate3d('+cx.toFixed(2)+'px,'+cy.toFixed(2)+'px,0) translate(-50%,-50%)');
     move(rig,x,y);
     move(ambient,x+limit(lightPosition.x-x),y+limit(lightPosition.y-y));
   }
@@ -5932,7 +5893,6 @@ function createShaderProgram(gl, vertex, fragment) {
     if(outro && (reduce.matches || now-outro.start>=2900)) finishOutro(reduce.matches);
     updateSystems(now,dt);
     updateBeat(now);
-    updateMini(now,dt);
     updateGrip(now,dt);
     updateRoaming(now);
     animateFace(now,reduce.matches ? 0 : elapsed,dt);
@@ -6113,14 +6073,6 @@ function createShaderProgram(gl, vertex, fragment) {
     const now = performance.now();
     const nextScrollY = window.scrollY;
     scrollKick = -Math.max(-.5,Math.min(.5,(nextScrollY-scrollY)*.004));
-    const delta=nextScrollY-scrollY;
-    if(!hero && !dj && !outro && !held && !flight.active && Math.abs(delta)>.1){
-      mini.active=nextScrollY>6;
-      const interval=Math.max(8,Math.min(55,now-scrollAt));
-      mini.drive=Math.tanh(delta*1.15/interval);
-      if(mini.active)cornerExitAt=Infinity;
-      restart();
-    }
     scrollY = nextScrollY;
     scrollAt = now;
     noteInput(now);
@@ -6347,13 +6299,6 @@ function createShaderProgram(gl, vertex, fragment) {
     if (event.detail && dragged) event.stopImmediatePropagation();
   },true);
   bloom.onclick = event => {
-    if(mini.active && !dj && !outro){
-      mini.active=false;
-      mini.drive=0;
-      noteInput(performance.now());
-      restart();
-      return;
-    }
     if(outro) return finishOutro(true);
     if (dj) return toggleDJ();
     if(event.detail&&!reduce.matches&&handshake(performance.now()))return;
