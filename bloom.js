@@ -2081,47 +2081,73 @@ function createShaderProgram(gl, vertex, fragment) {
   }
 
   let roamX=0, roamVelocity=0, roamTarget=0, roamDuration=0, nextRoam=0;
+  let roamY=0, roamTargetY=0, roamVelocityY=0, lastVisitedY=0, previousRoamY=0;
+  let roamBounds={left:0,right:0,top:0,bottom:0};
   let roamStride=0, roamHeading=0, roamArrival=false, nextDecision=0;
   let lastRoamFrame=0, distanceWalked=0, lastVisited=0;
 
+  function updateRoamBounds(){
+    const viewport=window.visualViewport;
+    const x=viewport?.offsetLeft??0,y=viewport?.offsetTop??0;
+    const w=viewport?.width??innerWidth,h=viewport?.height??innerHeight;
+    const width=bloom.clientWidth;
+    const height=bloom.clientHeight||width;
+    const dockX=bloom.offsetLeft??innerWidth-width;
+    const dockY=bloom.offsetTop??innerHeight-height;
+    const left=x-dockX,top=y-dockY;
+    // Use the whole visible viewport, including the original bottom-right dock.
+    roamBounds={left,right:Math.max(left,x+w-width-dockX),
+      top,bottom:Math.max(top,y+h-height-dockY)};
+  }
+
   function pickRoamTarget(now,span,curiosity){
-    const pointerRecent=now-lastPointerTime<1800;
-    const follow=pointerRecent&&Math.random()<curiosity;
-    const pointerTarget=lastPointerX-(innerWidth-bloom.clientWidth*.5);
-    const explore=-span*Math.random();
-    roamTarget=Math.max(-span,Math.min(0,follow?pointerTarget+span*(Math.random()-.5)*.22:explore));
-    if(Math.abs(roamTarget-roamX)<span*.12)
-      roamTarget=roamX>-span*.5?-span*(.58+.42*Math.random()):-span*.42*Math.random();
-    if(Math.abs(roamTarget-lastVisited)<span*.07&&!follow)
-      roamTarget=(roamTarget-span*.31+span)%span-span;
+    const {left,right,top,bottom}=roamBounds;
+    const depth=bottom-top;
+    const follow=now-lastPointerTime<1800&&Math.random()<curiosity;
+    const corner=!follow&&Math.random()<.24;
+    const width=bloom.clientWidth;
+    const dockX=bloom.offsetLeft??innerWidth-width;
+    const dockY=bloom.offsetTop??innerHeight-width;
+    roamTarget=follow?lastPointerX-dockX-width*.5:
+      corner?(Math.random()<.5?left:right):left+span*Math.random();
+    roamTargetY=follow?lastPointerY-dockY-width*.5:
+      corner?(Math.random()<.5?top:bottom):top+depth*Math.random();
+    if(!follow&&Math.hypot(roamTarget-lastVisited,roamTargetY-lastVisitedY)<width*.36){
+      roamTarget=roamX>(left+right)*.5?left:right;
+      roamTargetY=roamY>(top+bottom)*.5?top:bottom;
+    }
     nextDecision=now+850+Math.random()*900;
   }
 
   function updateRoaming(now){
-    const span=Math.max(0,innerWidth-bloom.clientWidth);
+    updateRoamBounds();
+    const {left,right,top,bottom}=roamBounds;
+    const span=right-left,depth=bottom-top;
+    const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
     const dt=Math.max(0,Math.min(.05,(now-lastRoamFrame)*.001));
     lastRoamFrame=now;
-    roamX=Math.max(-span,Math.min(0,roamX));
+    roamX=clamp(roamX,left,right);
+    roamY=clamp(roamY,top,bottom);
     roamStride=0;
     if(document.hidden||reduce.matches||dj||outro||hero||flight.active||held||nap||waking){
       roamDuration=0;
-      roamVelocity=0;
+      roamVelocity=roamVelocityY=0;
       roamArrival=false;
       nextRoam=now+850;
-      if(reduce.matches||hero)roamX=0;
+      if(reduce.matches||hero)roamX=roamY=0;
       return;
     }
     if(act||previewCue){
       if(roamDuration)nextRoam=now+1000;
       roamDuration=0;
-      roamVelocity=0;
+      roamVelocity=roamVelocityY=0;
       return;
     }
     const quiet=now-lastInput;
     const energy=1-ramp(quiet,3800,7800);
     const curiosity=.35+.5*(1-ramp(now-lastPointerTime,250,1800));
     if(!roamDuration){
-      if(now<nextRoam||quiet>6400||now-gesture.at<850||span<8)return;
+      if(now<nextRoam||quiet>6400||now-gesture.at<850||Math.max(span,depth)<8)return;
       pickRoamTarget(now,span,curiosity);
       roamDuration=1;
       roamArrival=Math.random()<.38+.44*energy;
@@ -2129,21 +2155,27 @@ function createShaderProgram(gl, vertex, fragment) {
     if(now>=nextDecision&&energy>.25&&Math.random()<.34*curiosity)
       pickRoamTarget(now,span,curiosity);
     if(now>=nextDecision)nextDecision=now+950+Math.random()*700;
-    roamTarget=Math.max(-span,Math.min(0,roamTarget));
-    const gap=roamTarget-roamX;
-    const speed=Math.max(78,span*(.23+.25*energy));
-    const desired=Math.sign(gap)*Math.min(speed,Math.sqrt(2*speed*3*Math.abs(gap)));
-    roamVelocity+=(desired-roamVelocity)*(1-Math.exp(-dt*11));
-    const oldX=roamX;
-    roamX=Math.max(-span,Math.min(0,roamX+roamVelocity*dt));
-    if(gap*(roamTarget-roamX)<0)roamX=roamTarget;
-    distanceWalked+=Math.abs(roamX-oldX);
-    roamStride=Math.min(1,Math.abs(roamVelocity)/speed);
-    roamHeading=Math.sign(roamVelocity);
-    if(Math.abs(roamTarget-roamX)<3&&Math.abs(roamVelocity)<speed*.16){
-      lastVisited=roamTarget;
+    roamTarget=clamp(roamTarget,left,right);
+    roamTargetY=clamp(roamTargetY,top,bottom);
+    const dx=roamTarget-roamX,dy=roamTargetY-roamY;
+    const gap=Math.hypot(dx,dy);
+    const speed=Math.max(100,Math.max(span,depth)*(.25+.25*energy));
+    const desired=gap?Math.min(speed,Math.sqrt(6*speed*gap))/gap:0;
+    const ease=1-Math.exp(-dt*11);
+    roamVelocity+=(dx*desired-roamVelocity)*ease;
+    roamVelocityY+=(dy*desired-roamVelocityY)*ease;
+    const oldX=roamX,oldY=roamY;
+    roamX=clamp(roamX+roamVelocity*dt,left,right);
+    roamY=clamp(roamY+roamVelocityY*dt,top,bottom);
+    distanceWalked+=Math.hypot(roamX-oldX,roamY-oldY);
+    const velocity=Math.hypot(roamVelocity,roamVelocityY);
+    roamStride=Math.min(1,velocity/speed);
+    roamHeading=velocity?roamVelocity/velocity:0;
+    if(gap<3&&velocity<speed*.16){
+      roamX=lastVisited=roamTarget;
+      roamY=lastVisitedY=roamTargetY;
       roamDuration=0;
-      roamVelocity=0;
+      roamVelocity=roamVelocityY=0;
       if(roamArrival&&!idleDone&&quiet<5700){
         idleDone=true;
         react(chooseAntic(),now);
@@ -2171,7 +2203,7 @@ function createShaderProgram(gl, vertex, fragment) {
 
   function chooseFixation(t) {
     const previousX = fixationX;
-    const previousY = fixationY;
+    const previousRoamY = fixationY;
     const choice = Math.random();
     if (choice < .35) {
       fixationX = 0;
@@ -2185,7 +2217,7 @@ function createShaderProgram(gl, vertex, fragment) {
       fixationX = unitX(rect.left+rect.width/2);
       fixationY = unitY(rect.top+rect.height/2);
     }
-    if (Math.hypot(fixationX-previousX,fixationY-previousY) > .6 && Math.random() < .4) {
+    if (Math.hypot(fixationX-previousX,fixationY-previousRoamY) > .6 && Math.random() < .4) {
       forcedBlinkAt = t;
     }
     targetX = fixationX;
@@ -2415,11 +2447,11 @@ function createShaderProgram(gl, vertex, fragment) {
       faceState.offset[1]+=(.028+.044*Math.abs(Math.sin(stride)))*roamStride;
       for(let i=0;i<8;i++)reactionArms[i]=Math.max(reactionArms[i],.58*roamStride*(.5+.5*Math.cos(stride+i*Math.PI*.5)));
     }
-    const travelLimit=Math.max(0,innerWidth-bloom.clientWidth);
-    const shift=Math.max(-travelLimit,Math.min(0,roamX+escapeShift));
-    if(shift!==previousShift||(!shift&&bloom.style.translate)){
-      bloom.style.translate=shift?shift+'px 0':'';
+    const shift=Math.max(roamBounds.left,Math.min(roamBounds.right,roamX+escapeShift));
+    if(shift!==previousShift||roamY!==previousRoamY||(!shift&&!roamY&&bloom.style.translate)){
+      bloom.style.translate=shift||roamY?shift+'px '+roamY+'px':'';
       previousShift=shift;
+      previousRoamY=roamY;
     }
     if (dj && !still) {
       choreograph(beats,ramp(now-dj.start,300,960),faceState,now);
@@ -5769,7 +5801,7 @@ function createShaderProgram(gl, vertex, fragment) {
     const now=performance.now(),arm=Number(event.key)-1;
     noteInput(now);
     roamDuration=0;
-    roamVelocity=0;
+    roamVelocity=roamVelocityY=0;
     nextRoam=now+1800;
     gesture.hit=arm;
     gesture.five=now;

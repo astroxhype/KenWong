@@ -515,3 +515,6 @@ html:not(.opening) #bloom:not(.on-stage):not(.cloaking) canvas {
   top:0;
   transform-origin:50% 50%;
 }
+
+#bloom {z-index:4}
+main :is(a,button) {position:relative;z-index:5}
