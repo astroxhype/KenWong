@@ -825,6 +825,62 @@ function createShaderProgram(gl, vertex, fragment) {
       }
     }
   }
+  // Width, vertical opening and luminance are independent of the theme color.
+  const eyeStart=new Float32Array([1,1,1,1]);
+  function startEyes(id,t,f){
+    eyeStart.fill(1);
+    if(t>=1.32)return;
+    const fade=1-ramp(t,1.01,1.32);
+    for(let i=0;i<2;i++){
+      let lid=ramp(t,.04,.36),width=1,light=1;
+      switch(id){
+        case 0: // Prism: pinpoints expand into strips.
+          width=.08+.92*ramp(t,.15,.76);
+          lid=ramp(t,.02,.22);
+          break;
+        case 1: // Solar: a slow flare with a soft afterglow.
+          lid=ramp(t,.04,.65);
+          light=.36+.64*ramp(t,.11,.56)+.48*beat(t,.36,.56,.64,.96);
+          break;
+        case 2: // Aurora: one lid follows the other.
+          lid=ramp(t-i*.28,.03,.53);
+          break;
+        case 3: // Crimson: staggered, sharp double lock.
+          lid=.34*ramp(t,.04,.17)+.66*ramp(t,.45,.54);
+          width=.24+.76*ramp(t-i*.13,.17,.32);
+          break;
+        case 4: // Glacier: a hairline gradually opens.
+          lid=.14*ramp(t,.02,.15)+.86*ramp(t,.32,1.01);
+          break;
+        case 5: // Ultraviolet: the right eye opens, then checks the left.
+          lid=ramp(t-(1-i)*.32,.04,.25)*(1-i*.84*beat(t,.55,.68,.71,.9));
+          break;
+        case 6: // Vortex: alternating compression and release.
+          width=.62+.38*ramp(t,.55,.93)+.29*Math.sin(9*t+i*Math.PI)*beat(t,.05,.24,.48,.72);
+          lid=ramp(t,.03,.22);
+          break;
+        case 7: // Black Diamond: hold a stare, blink once, reopen slowly.
+          lid=ramp(t,.05,.19)*(1-beat(t,.39,.5,.56,.92));
+          break;
+        case 8: // Voltage: two brief local power dips.
+          lid=ramp(t,.02,.19);
+          light=1-.76*beat(t,.2,.26,.31,.39)-.58*beat(t,.46,.52,.55,.63);
+          break;
+        case 9: // Gilded Eclipse: alternating shutter widths.
+          width=.1+.9*ramp(t-i*.26,.03,.45);
+          lid=.95*ramp(t,.05,.24)*(1-.68*beat(t,.28,.46,.49,.81));
+          break;
+        case 10: // Pulse: paired heartbeat.
+          const pulse=beat(t,.1,.23,.27,.43)+beat(t,.47,.59,.63,.82);
+          lid=ramp(t,.02,.15)*(.42+.58*pulse+.58*ramp(t,.82,1));
+          light=.62+.67*pulse+.38*ramp(t,.82,1);
+          break;
+      }
+      f.lids[i]+=(lid-f.lids[i])*fade;
+      eyeStart[i]=1+(Math.min(1,width)-1)*fade;
+      eyeStart[i+2]=1+(light-1)*fade;
+    }
+  }
   function startupPose(){
     if(bootAge>=3) return;
     const t=bootAge,release=ramp(t,1.94,2.94);
@@ -2642,6 +2698,7 @@ function createShaderProgram(gl, vertex, fragment) {
     }
     if(!hero)modelScale=.83;
     startupPose();
+    startEyes(openingID,hero?bootAge:4,faceState);
     if(hero?.motion){
       faceState.tilt[0]+=hero.motion.yaw;
       faceState.tilt[1]+=hero.motion.pitch;
@@ -3788,6 +3845,7 @@ function createShaderProgram(gl, vertex, fragment) {
     uniform vec2 gaze;
     uniform vec2 lids;
     uniform vec4 expressionLED;
+    uniform vec4 eyeStart;
     uniform float sleepShade;
     uniform float shellReveal;
     uniform int openingID;
@@ -3919,6 +3977,8 @@ function createShaderProgram(gl, vertex, fragment) {
         metal = mix(metal,vec3(.012,.014,.019),1.-smoothstep(-pixel,pixel,housingD));
       }
       vec2 slot = q - vec2(side*.029*gaze.x,.016*gaze.y)*(throughLens ? .5 : 1.);
+      float startWidth=side<0.?eyeStart.x:eyeStart.y;
+      slot.x/=max(.05,startWidth);
       // Rounded solid light. Keep the outer width steady during a blink.
       float corner = throughLens ? .005*open : min(.021,.031*open);
       vec2 halfSize = throughLens ? vec2(.083*(1.-.22*focus)+corner,.014*open) :
@@ -3941,7 +4001,7 @@ function createShaderProgram(gl, vertex, fragment) {
         lens=mix(lens,markDistance(vec2(q.x*side,q.y)),glyph);
       }
       float energy = smoothstep(.0,.31,open)*(.92+.65*charge);
-      energy *= power;
+      energy *= power*(side<0.?eyeStart.z:eyeStart.w);
       float glow = exp(-max(lens,0.)*20.)*power;
       vec3 core = mix(pigment,vec3(1.),.37-.14*drive.x+.39*charge+.15*focus);
       float delta = (slot.x/.074 - scan*side)*6.;
@@ -4831,6 +4891,7 @@ function createShaderProgram(gl, vertex, fragment) {
     }
     locations.finger=gl.getUniformLocation(program,'finger');
     locations.palms = gl.getUniformLocation(program,'palms[0]');
+    locations.eyeStart=gl.getUniformLocation(program,'eyeStart');
     locations.expressionLED = gl.getUniformLocation(program,'expressionLED');
     locations.sleepShade=gl.getUniformLocation(program,'sleepShade');
     for(const key of ['openingID','edgeA','edgeB'])locations[key]=gl.getUniformLocation(program,key);
@@ -5113,6 +5174,7 @@ function createShaderProgram(gl, vertex, fragment) {
       gl.viewport(...sceneViewport);
       gl.uniform3f(u.finger,grip.localX,grip.localY,grip.depth);
       gl.uniform3fv(u.palms,palms);
+      gl.uniform4fv(u.eyeStart,eyeStart);
       gl.uniform4fv(u.expressionLED,expressionLED);
       gl.uniform2fv(u.lids,faceState.lids);
       gl.uniform2fv(u.gaze,faceState.gaze);
@@ -5537,7 +5599,7 @@ function createShaderProgram(gl, vertex, fragment) {
           u -= .38*v;
         } else if (openingID<11 && Math.abs(u)<.11 && Math.abs(v)<.052) steel = 4*reveal;
         const open = faceState.lids[left ? 0 : 1];
-        const pupilX = u-(left ? -1 : 1)*(glasses ? .0145 : .029)*gx;
+        const pupilX = (u-(left ? -1 : 1)*(glasses ? .0145 : .029)*gx)/eyeStart[left?0:1];
         const pupilY = v-gy*(glasses ? .008 : .016);
         const corner=glasses ? 0 : Math.min(.021,.031*open);
         const dx=Math.abs(pupilX)-(glasses ? .083 : .086)*(1-.22*faceState.focus)+corner;
@@ -5572,7 +5634,7 @@ function createShaderProgram(gl, vertex, fragment) {
           dist+=(glyph-dist)*expressionLED[1];
         }
         if (glasses) dist = Math.max(dist,.005-Math.abs(pupilX-.049-.46*pupilY));
-        const energy = faceState.power*Math.min(1,open*3)*(glasses ? .82+.17*drive[0] : 1);
+        const energy = faceState.power*eyeStart[left?2:3]*Math.min(1,open*3)*(glasses ? .82+.17*drive[0] : 1);
         if(!glasses && expressionLED[0]===3){
           const green=energy*expressionLED[1]*(1-ramp(dist,0,.012));
           if(green>.5){
