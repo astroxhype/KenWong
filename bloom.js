@@ -1360,7 +1360,7 @@ function createShaderProgram(gl, vertex, fragment) {
       const vanish=beat(t,.29,1.06,1.99,2.81);
       p[0]+=side*.57*sin(2*t)*env;p[2]-=.22*side*vanish;
       o[0]-=.19*vanish;o[1]+=.14*vanish;
-      narrow(.58*vanish);aim(side*sin(4*t),.25,env);
+      f.power*=1-beat(t,.26,.82,3.13,3.32);narrow(.58*vanish);aim(side*sin(4*t),.25,env);
       for(let i=0;i<8;i++)r[i]=.82*beat(t-.04*i,.16,.52,.56,1.04)+.83*beat(t-.025*i,2.04,2.3,2.39,2.77);
     }else if(name==='aware'){
       const notice=beat(t,.03,.24,.42,.68),inspect=beat(t,.4,.96,1.97,2.52),nod=beat(t,2.43,2.61,2.64,2.97);
@@ -1414,11 +1414,14 @@ function createShaderProgram(gl, vertex, fragment) {
         const pulse=beat(t,.1,.29,.79,1.11);
         if((Math.floor(t*14)+i)%3===0)setLamp(i,[34,42,63],1,0,pulse);
         setLamp(i,[84,255,207],1,1,beat(t-.047*i,1.58,1.73,1.84,2.13));
-      }else if(act.name==='cloak')setLamp(i,[139,236,255],1,.54,beat(t,.03,.35,2.3,2.91));
+      }else if(act.name==='cloak'){
+        const restart=i<8?beat(t-i*.047,2.8,2.854,2.866,2.979):0;
+        setLamp(i,[139,236,255],1.06,.88,.4*beat(t,.03,.35,2.3,2.8)+.58*restart);
+      }
       else if(act.name==='handshake')setLamp(i,spectrumAt((t*.75+i/8)%1),1.24,1,beat(t,0,.28,1.85,2.51));
     }
   }
-  const acts={overclock:2.89,cloak:3.09,aware:3.15,repair:2.65,handshake:2.61,orbit:2.32,swell:2.32,cascade:2.32,draw:2.32,stamp:2.32,echo:2.32,knock:1.81,happy:1.85,dizzy:3.2,sneeze:2.48,shy:3.15,
+  const acts={overclock:2.89,cloak:3.36,aware:3.15,repair:2.65,handshake:2.61,orbit:2.32,swell:2.32,cascade:2.32,draw:2.32,stamp:2.32,echo:2.32,knock:1.81,happy:1.85,dizzy:3.2,sneeze:2.48,shy:3.15,
     nightmare:2.95,bored:2.62,copy:1.72,equalizer:2.42,
     return:1.78,escape:3.24,disco:6.4};
   const reactionArms=new Float32Array(8), expressionLED=new Float32Array(4);
