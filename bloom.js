@@ -1408,54 +1408,38 @@ function createShaderProgram(gl, vertex, fragment) {
     try{localStorage.setItem('kw-scenes-v1',String(sequence))}catch{}
     return name;
   }
-  const footfalls=[1.1,1.89,2.57,3.17];
   function stalk(t,side,env){
     const f=faceState;
-    const load=beat(t,.05,.58,3.85,4.14);
-    const advance=ramp(t,.72,3.33)-ramp(t,4.71,5.97);
-    const crouch=beat(t,3.29,3.87,3.96,4.19);
-    const feint=beat(t,3.96,4.22,4.4,5.15);
-    const settle=beat(t,4.61,5.02,5.18,5.79);
-    const lock=beat(t,2.94,3.39,4.88,5.66);
-    let sway=0,lift=0;
-    for(let i=0;i<footfalls.length;i++){
-      const age=t-footfalls[i],sign=i%2?1:-1;
-      const swing=beat(age,-.46,-.21,-.17,0);
-      const plant=beat(age,-.1,.03,.1,.48);
-      const reach=beat(age,-.42,-.05,.06,.51);
-      const j=sign<0?0:3;
-      sway+=sign*(plant-.62*swing);
-      lift+=swing-.72*plant;
-      palms[j]+=.14*sign*reach;
-      palms[j+1]+=.19*swing-.31*plant;
-      palms[j+2]+=.42*reach;
-      palms[9-j]-=.09*sign*reach;
-      palms[10-j]+=.16*swing;
-      palms[11-j]+=.29*reach;
-      reactionArms[sign<0?3:1]=Math.max(reactionArms[sign<0?3:1],.92*reach);
+    const brace=beat(t,.04,.61,5.52,6.54);
+    const turn=ramp(t,1.35,1.94)-ramp(t,4.92,5.43);
+    const shift=ramp(t,2.35,3.23);
+    const moving=beat(t,2.24,2.56,3.09,3.44);
+    const resolve=beat(t,5.57,5.90,6.27,6.75);
+    act.cloakOrigin??=roamX;
+    const rightSpace=roamBounds.right-act.cloakOrigin;
+    const leftSpace=act.cloakOrigin-roamBounds.left;
+    const direction=side>0 ? (rightSpace>=leftSpace*.55?1:-1) : (leftSpace>=rightSpace*.55?-1:1);
+    const step=Math.min(bloom.clientWidth*.32,Math.max(0,direction>0?rightSpace:leftSpace));
+    roamX=act.cloakOrigin+direction*step*shift;
+
+    f.tilt[0]+=(direction*.24*turn-f.tilt[0])*env;
+    f.tilt[1]+=(.17*brace-f.tilt[1])*env;
+    f.tilt[2]+=(direction*.046*moving-f.tilt[2])*env;
+    f.offset[1]-=.082*brace;
+    modelScale-=.04*brace;
+    f.gaze[0]+=(direction*.63*turn-f.gaze[0])*env;
+    f.gaze[1]*=1-env;
+    f.focus+=.46*resolve;
+    f.power*=1-.99*beat(t,.34,1.13,5.54,6.19);
+    for(let i=0;i<2;i++)f.lids[i]*=1-.52*brace-.15*resolve;
+    for(let i=0;i<8;i++){
+      const seam=beat(t-i*.024,5.76,5.95,6.02,6.26);
+      reactionArms[i]=Math.max(reactionArms[i],.13*brace+.25*seam);
     }
-    const roll=.095*sway-.21*side*crouch+.095*side*feint;
-    f.tilt[0]+=(side*.42*load*(1-lock)+.12*sway-f.tilt[0])*env;
-    f.tilt[1]+=(.19*load+.32*crouch-.18*feint+.12*settle-f.tilt[1])*env;
-    f.tilt[2]+=(roll-f.tilt[2])*env;
-    f.offset[0]-=.26*load+.13*advance+.13*feint-.052*sway;
-    f.offset[1]+=.17*load+.04*lift-.084*crouch+.23*feint+.075*settle;
-    modelScale+=-.14*load+.102*advance-.086*crouch+.19*feint;
-    for(let j=0;j<2;j++){
-      palms[j*3]+=(j?1:-1)*(.12*crouch+.055*feint);
-      palms[j*3+1]-=.17*crouch+.1*feint;
-      palms[j*3+2]+=.28*feint;
-      f.lids[j]*=1-.49*load-.23*crouch;
-    }
-    f.gaze[0]+=(side*.67*Math.sin(t*3.1)*(1-lock)-f.gaze[0])*env;
-    f.gaze[1]+=(.12*load-f.gaze[1])*env;
-    f.power*=1-beat(t,.34,1.28,6.49,6.78)+.52*feint;
-    for(let i=0;i<8;i++)reactionArms[i]=Math.max(reactionArms[i],.89*feint,.72*beat(t-.023*i,5.15,5.51,5.66,6.12));
   }
 
   function cloakCoverage(t){
-    const field=beat(t,.27,1.35,5.08,6.15);
-    return (1-.4*beat(t,4,4.23,4.32,4.9))*field*(.89+.045*Math.sin(t*4.1)+.026*Math.cos(t*8.3));
+    return .94*beat(t,.27,1.29,5.05,6.20);
   }
   function scenePose(name,t,side,env){
     const f=faceState,p=f.tilt,o=f.offset,g=f.gaze,l=f.lids,r=reactionArms;
@@ -1530,7 +1514,7 @@ function createShaderProgram(gl, vertex, fragment) {
         setLamp(i,[84,255,207],1,1,beat(t-.047*i,1.58,1.73,1.84,2.13));
       }else if(act.name==='cloak'){
         const restart=i<8?beat(t-i*.043,6.15,6.204,6.216,6.31):0;
-        setLamp(i,[139,236,255],1.06,.88,.4*beat(t,.03,.55,5.18,6.15)+.58*restart);
+        setLamp(i,i===8?[205,241,255]:[71,113,182],.9,.58,.22*beat(t,.15,.54,5.18,6.15)+.53*restart);
       }
       else if(act.name==='handshake')setLamp(i,spectrumAt((t*.75+i/8)%1),1.24,1,beat(t,0,.28,1.85,2.51));
     }
@@ -2885,34 +2869,6 @@ function createShaderProgram(gl, vertex, fragment) {
     };
     c.save();c.lineCap='round';
     if(name==='cloak'){
-      // Pin each pressure wave to its contact point as the body moves on.
-      for(let i=0;i<footfalls.length;i++){
-        const age=t-footfalls[i];
-        if(age<0||age>.52)continue;
-        const j=i%2?3:0,sign=i%2?1:-1;
-        act.footprints??=[];
-        const hit=act.footprints[i]??=point(.61*sign+palms[j],.5+palms[j+1],palms[j+2]+.13);
-        c.save();c.translate(hit[0],hit[1]);c.scale(1,.52);
-        const u=age/.52;
-        for(let k=0;k<2;k++){
-          const radius=unit*(.1+(.51-.15*k)*(1-(1-u)**3));
-          arc(0,0,radius,.22,5.97,unit*(.005+.01*(1-u)),k?'#ad91ff':'#88ecff',.68*(1-u)**2);
-        }
-        c.restore();
-      }
-      const rush=beat(t,3.96,4.18,4.23,4.71);
-      if(rush){
-        c.save();c.translate(cx,cy);
-        for(let i=0;i<32;i++){
-          c.rotate(Math.PI/16);
-          const seed=(i*.618034)%1;
-          c.globalAlpha=rush*(.12+.52*seed);
-          c.fillStyle=i%3?'#86deff':'#9482ff';
-          c.beginPath();c.moveTo(unit*(.62+.23*seed),0);
-          c.lineTo(unit*1.34,-unit*.009);c.lineTo(unit*1.08,unit*.008);c.fill();
-        }
-        c.restore();
-      }
       if(!canvas.hidden){c.restore();return}
       const coverage=cloakCoverage(t);
       if(coverage<=0){
@@ -2921,7 +2877,7 @@ function createShaderProgram(gl, vertex, fragment) {
         return;
       }
       const w=wideStage?size:size*.86,h=wideStage?size:size*.6768;
-      const bands=pacing.tier>=2?28:48;
+      const bands=pacing.tier>=2?24:36;
       const pass=beat(t,.27,.8,1.02,1.43)+beat(t,5.02,5.48,5.87,6.15);
       const sweep=cy+unit*(1.2-2.4*(t<3?ramp(t,.27,1.43):ramp(t,5.02,6.15)));
       // Offset the visible model in two passes. Softly attenuate the overlap
@@ -2932,7 +2888,7 @@ function createShaderProgram(gl, vertex, fragment) {
           if(a===b)continue;
           const y=a*h/source.height,dy=(b-a)*h/source.height;
           const warp=Math.sin(i*.39-t*7)+.55*Math.sin(i*1.17+t*4);
-          const shift=unit*coverage*(.014+.024*pass)*warp;
+          const shift=unit*coverage*(.008+.015*pass)*warp;
           c.globalAlpha=coverage*(layer===0?.55:.24);
           c.drawImage(source,0,a,source.width,b-a,(layer===0?1:-.7)*shift,y,w,dy+.45);
         }
@@ -2946,7 +2902,7 @@ function createShaderProgram(gl, vertex, fragment) {
       tint.addColorStop(1,'#8497c91c');
       c.fillStyle=tint;c.globalAlpha=.47+.4*pass;c.fillRect(0,0,size,size);
       for(let i=0;i<8;i++){
-        const pulse=bell(t-(1.15+((i*17)%41)*.105),.105)+pass*.24;
+        const pulse=.48*bell(t-(5.55+i*.035),.11)+pass*.14;
         const x=axes[i][0],y=axes[i][1],r=.69+.46*travel[i];
         const [gx,gy]=point(x*r,y*r,.13);
         const glow=c.createRadialGradient(gx,gy,0,gx,gy,unit*.19);
@@ -3784,16 +3740,15 @@ function createShaderProgram(gl, vertex, fragment) {
     vec4 opticalSkin(vec3 surfaceColor, vec3 normal, vec3 point, float amount, float time) {
       vec3 q=point*9.0;
       vec3 flow=sin(q.yzx+vec3(1.4,-1.1,.8)*time+
-                    1.3*sin(q.zxy*.71-time*.8));
+                    .92*sin(q.zxy*.71-time*.52));
       vec3 ripple=sin(2.7*q+flow*2.3+time*1.7);
       float field=dot(flow,vec3(.22,.16,.14))+.085*dot(ripple,vec3(.4,.7,.3));
       float retreat=smoothstep(5.08,6.15,time);
       float front=mix(1.48,-1.48,smoothstep(.24,1.38,time)-retreat);
       float distanceToFront=point.y+.26*point.x+.43*field-front;
-      float surge=smoothstep(3.97,4.22,time)*(1.-smoothstep(4.32,4.94,time));
-      float cover=smoothstep(-.23,.23,distanceToFront)*(1.-surge*(.38+.39*smoothstep(.1,.4,point.z))); 
+      float cover=smoothstep(-.23,.23,distanceToFront)*min(1.,amount*1.12); 
       float edge=exp(-abs(distanceToFront)*19.0);
-      vec3 warped=normalize(normal+.19*flow+.095*ripple);
+      vec3 warped=normalize(normal+.105*flow+.052*ripple);
       float rim=pow(1.-clamp(warped.z,0.,1.),2.7);
       vec3 ray=reflect(vec3(0.,0.,-1.),warped);
       float bands=sin(16.*ray.y+6.*ray.x+field*12.+time);
@@ -3804,7 +3759,7 @@ function createShaderProgram(gl, vertex, fragment) {
       vec3 glass=mix(vec3(.19,.26,.39),surfaceColor,.37)*alpha;
       glass+=vec3(.14,.25,.56)*rim*.31;
       vec3 spectral=mix(vec3(.26,.23,1.),vec3(.36,.85,1.),.5+.5*flow.z);
-      vec3 highlights=spectral*(shimmer+.58*edge)+vec3(.56,.77,1.)*glint*glint*.47;
+      vec3 highlights=spectral*(.53*shimmer+.45*edge*amount)+vec3(.56,.77,1.)*glint*glint*.47;
       vec3 rgb=mix(surfaceColor,glass,cover)+highlights*min(1.,cover+edge);
       float opacity=mix(1.,alpha,cover);
       return vec4(rgb,max(opacity,min(1.,max(rgb.r,max(rgb.g,rgb.b)))));
