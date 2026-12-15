@@ -706,11 +706,11 @@ function createShaderProgram(gl, vertex, fragment) {
   });
   window.addEventListener('openingend',()=>{if(!entryTheme && reduce.matches && modeIndex===0)pickOpening();dockInstantly();});
   function ignitionLevel(age){
-    // Two uneven starter pulses, followed by a steady voltage.
-    const first=.78*beat(age,.018,.065,.089,.133);
-    const second=.58*beat(age,.151,.188,.221,.258);
-    const stable=ramp(age,.276,.38);
-    return Math.max(first,second,stable);
+    // A soft initial charge dips under load, then climbs to steady output.
+    const charge=.48*ramp(age,.06,.33);
+    const dip=.24*beat(age,.37,.51,.58,.76);
+    const steady=ramp(age,.63,1.02);
+    return (charge-dip)*(1-steady)+steady;
   }
   function updateSystems(now,dt){
     if(reduce.matches || held || dj || outro) bootStart=-Infinity;
@@ -902,9 +902,9 @@ function createShaderProgram(gl, vertex, fragment) {
       const pulse=reduce.matches?0:bell(phase-.27,.055)+.58*bell(phase-.46,.071);
       const fill=ramp(bootAge,.72+.066*order,1.15+.066*order);
       const style=openings[openingID],slot=i===8?0:style[4].indexOf(i);
-      const ignition=1.18+.074*slot;
+      const ignition=1.02+.112*slot;
       const enable=i===8 ? bootEyes :
-        hero ? ignitionLevel((bootAge-ignition)*1.65) : ramp(bootAge,ignition,ignition+.22);
+        hero ? ramp(bootAge,ignition-.32,ignition+.02) : ramp(bootAge,ignition,ignition+.22);
       // Keep the intro transient so the user's lighting preset survives docking.
       if(hero && bootAge<2.94){
         const hue=.54+order/8+.41*ramp(bootAge,1.28,2.59);
@@ -915,7 +915,7 @@ function createShaderProgram(gl, vertex, fragment) {
       }
       const sleep=1-doze*(i===8 ? .7 : .87);
       const wave=hero && i<8 ? bell(bootAge-2.58-.114*(1+axes[i][1]),.066) : 0;
-      const ignitionShine=hero && i===8 ? .58*bell(bootAge-.49,.092) : 0;
+      const ignitionShine=hero && i===8 ? .38*bell(bootAge-1.18,.16) : 0;
       const strength=enable*sleep*(.95+.14*pulse+.65*wave+ignitionShine);
       for(let c=0;c<3;c++){
         if(tone) lamps[k+c]+=(tone[c]-lamps[k+c])*amount;
