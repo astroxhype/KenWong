@@ -705,10 +705,17 @@ function createShaderProgram(gl, vertex, fragment) {
     restart();
   });
   window.addEventListener('openingend',()=>{if(!entryTheme && reduce.matches && modeIndex===0)pickOpening();dockInstantly();});
+  function ignitionLevel(age){
+    // Two uneven starter pulses, followed by a steady voltage.
+    const first=.78*beat(age,.018,.065,.089,.133);
+    const second=.58*beat(age,.151,.188,.221,.258);
+    const stable=ramp(age,.276,.38);
+    return Math.max(first,second,stable);
+  }
   function updateSystems(now,dt){
     if(reduce.matches || held || dj || outro) bootStart=-Infinity;
     bootAge=Math.min(4,Math.max(0,(now-bootStart)/1000));
-    bootEyes=openingID===12?ramp(bootAge,.07,.16):ramp(bootAge,.045,.29);
+    bootEyes=ignitionLevel(bootAge);
     shellReveal=openingID===11?ramp(bootAge,.21,1.52):openingID===12?
       .28*ramp(bootAge,.26,.69)+.28*ramp(bootAge,.69,1.14)+.24*ramp(bootAge,1.14,1.48)+.2*ramp(bootAge,.26,1.48):ramp(bootAge,.41,1.87);
     if(hero && bootAge>=3) dockInstantly();
@@ -896,7 +903,8 @@ function createShaderProgram(gl, vertex, fragment) {
       const fill=ramp(bootAge,.72+.066*order,1.15+.066*order);
       const style=openings[openingID],slot=i===8?0:style[4].indexOf(i);
       const ignition=1.18+.074*slot;
-      const enable=i===8 ? bootEyes : ramp(bootAge,ignition,ignition+.22);
+      const enable=i===8 ? bootEyes :
+        hero ? ignitionLevel((bootAge-ignition)*1.65) : ramp(bootAge,ignition,ignition+.22);
       // Keep the intro transient so the user's lighting preset survives docking.
       if(hero && bootAge<2.94){
         const hue=.54+order/8+.41*ramp(bootAge,1.28,2.59);
@@ -907,7 +915,8 @@ function createShaderProgram(gl, vertex, fragment) {
       }
       const sleep=1-doze*(i===8 ? .7 : .87);
       const wave=hero && i<8 ? bell(bootAge-2.58-.114*(1+axes[i][1]),.066) : 0;
-      const strength=enable*sleep*(.95+.14*pulse+.65*wave);
+      const ignitionShine=hero && i===8 ? .58*bell(bootAge-.49,.092) : 0;
+      const strength=enable*sleep*(.95+.14*pulse+.65*wave+ignitionShine);
       for(let c=0;c<3;c++){
         if(tone) lamps[k+c]+=(tone[c]-lamps[k+c])*amount;
         lamps[k+c]*=strength;
