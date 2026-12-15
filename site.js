@@ -101,3 +101,67 @@ async function copyContact(selector,message) {
 document.querySelector('#bloom').addEventListener('click', () => {
   [392, 523, 659, 988].forEach((note, i) => chime(note, .07 * i));
 });
+
+// A short, tapered light ribbon follows the live distance from Ken to the disclosure.
+(() => {
+  const panel = document.querySelector('.stack');
+  const summary = panel.querySelector('summary');
+  const rig = document.querySelector('#rig');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const ns = 'http://www.w3.org/2000/svg';
+  let frame = 0;
+  let stage;
+  function stop() {
+    cancelAnimationFrame(frame);
+    stage?.remove();
+    stage = null;
+    panel.classList.remove('stack-reveal');
+  }
+  panel.addEventListener('toggle', () => {
+    stop();
+    if (reduced.matches || document.documentElement.matches('.opening,.arriving')) return;
+    const opening = panel.open;
+    if (opening) panel.classList.add('stack-reveal');
+    const svg = document.createElementNS(ns,'svg');
+    svg.setAttribute('aria-hidden','true');
+    svg.classList.add('stack-light');
+    stage = svg;
+    const threads = Array.from({length:7}, (_,i) => {
+      const path = document.createElementNS(ns,'path');
+      path.setAttribute('pathLength','1');
+      path.style.stroke = i===0 ? 'var(--entry-eye,var(--accent))' : i%2 ? 'var(--accent)' : 'var(--entry-b,var(--accent))';
+      path.style.strokeWidth = i===0 ? '1.6px' : '.75px';
+      svg.append(path);
+      return path;
+    });
+    document.body.append(svg);
+    const start = performance.now();
+    function paint(now) {
+      const t = Math.min(1,(now-start)/920);
+      if (t>=1 || document.hidden || reduced.matches) return stop();
+      const rect = summary.getBoundingClientRect();
+      const source = rig.getBoundingClientRect();
+      const sx = source.left+source.width*.5;
+      const sy = source.top+source.height*.5;
+      const ex = rect.right-10;
+      const ey = rect.top+rect.height*.5;
+      const bend = Math.min(90,Math.hypot(ex-sx,ey-sy)*.24);
+      threads.forEach((path,i) => {
+        const u = Math.min(1,Math.max(0,(t-i*.025)/.82));
+        const progress = u*u*(3-2*u);
+        const center = opening ? progress : 1-progress;
+        const spread = Math.sin(i*2.4+u*3)*bend*.32;
+        const tail = (.09+.19*(1-i/7))*Math.sin(Math.PI*u);
+        const from = opening ? Math.max(0,center-tail) : center;
+        const to = opening ? center : Math.min(1,center+tail);
+        path.setAttribute('d','M'+sx+' '+sy+' C'+(sx-bend+spread)+' '+(sy-bend)+' '+(ex-bend-spread)+' '+(ey+bend)+' '+ex+' '+ey);
+        path.style.strokeDasharray = (to-from)+' 2';
+        path.style.strokeDashoffset = -from;
+        path.style.opacity = Math.sin(Math.PI*u)*(i===0?.95:.42);
+      });
+      frame = requestAnimationFrame(paint);
+    }
+    frame = requestAnimationFrame(paint);
+  });
+  window.addEventListener('pagehide',stop);
+})();
