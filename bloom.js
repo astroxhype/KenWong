@@ -101,7 +101,7 @@ function createShaderProgram(gl, vertex, fragment) {
     {name:'Spectrum'}, {name:'Turbine'}, {name:'Pursuit'}, {name:'Reactor'},
     {name:'Ice',rgb:[84,188,255]}, {name:'Lime',rgb:[188,249,48]},
     {name:'Crimson',rgb:[255,52,36]}, {name:'Titanium',rgb:[220,231,255]},
-    ...["Aurora","Interceptor","Ultraviolet","Solar flare","Liquid spectrum","Neon eclipse","Electric storm","Blood moon","Adaptive RGB","Circadian","Venetian blinds","Camera flash","Light absorption"].map(name=>({name,studio:true}))
+    ...["Aurora","Interceptor","Ultraviolet","Solar flare","Liquid spectrum","Neon eclipse","Electric storm","Blood moon","Adaptive RGB","Circadian","Venetian blinds","Camera flash","Light absorption","Sodium Vapor"].map(name=>({name,studio:true}))
   ];
   let modeIndex = 0;
   // Beat, travel, height, yaw, nod, roll. Repeated poses hold the line.
@@ -1103,6 +1103,14 @@ function createShaderProgram(gl, vertex, fragment) {
           gain=eye?1:.42+.73*energy;strip=eye?.37+.45*energy:.21+.78*energy;
           break;
         }
+        case 'Sodium Vapor': {
+          const warm=.5+.5*Math.cos(a+.36);
+          rgb=eye?fadeColor([196,224,255],[255,216,149],ramp(faceState.gaze[0],-.65,.65)):
+            fadeColor([32,93,247],[255,138,32],warm**1.35);
+          gain=eye?.94:.66+.28*Math.abs(2*warm-1);
+          strip=eye?.86:.58+.31*Math.abs(2*warm-1);
+          break;
+        }
         case 'Blood moon':rgb=eye?[255,12,25]:[222,4,21];gain=eye?1:.69+.23*Math.cos(t*1.94);break;
         case 'Adaptive RGB':rgb=spectrumAt(.51+.17*aim.x+.13*aim.y+speed*(.19+aim.dir/6.28)+i*.035);strip=.22+.78*speed;break;
         case 'Circadian':rgb=daylight;break;
@@ -1133,6 +1141,26 @@ function createShaderProgram(gl, vertex, fragment) {
     }
     setStyle(rig,'--drift',reduce.matches?'0deg':(faceState.tilt[2]*56).toFixed(2)+'deg');
 
+  }
+  let brakeSpeed=0, brakeLevel=0, brakeX=1, brakeY=0;
+  function updateBrakeLights(now,dt){
+    if(hero || dj || outro || nap || reduce.matches || act?.name==='cloak'){
+      brakeSpeed=brakeLevel=0;
+      return;
+    }
+    const carrying=(held && dragged && !grip.rotate)||now-grip.dropped<650;
+    const vx=carrying?grip.velocityX:roamVelocity;
+    const vy=carrying?grip.velocityY:roamVelocityY;
+    const speed=Math.hypot(vx,vy);
+    const braking=brakeSpeed>28?ramp((brakeSpeed-speed)/Math.max(dt,.1),.12,1.05):0;
+    brakeLevel=Math.max(braking,brakeLevel*Math.exp(-dt/230));
+    brakeSpeed=speed;
+    if(speed>24){brakeX=vx/speed;brakeY=vy/speed;}
+    if(brakeLevel<.008)return;
+    for(let i=0;i<8;i++){
+      const rear=ramp(-axes[i][0]*brakeX+axes[i][1]*brakeY,.04,.84);
+      setLamp(i,[235,12,40],.98,.94,brakeLevel*rear);
+    }
   }
   function updateLighting(now,dt) {
     const studioTime=studioFrame(modes[modeIndex],now,dt);
@@ -1219,6 +1247,7 @@ function createShaderProgram(gl, vertex, fragment) {
     finishLighting(now);
     sleepLights(now);
     wakeLights(now);
+    updateBrakeLights(now,dt);
     drive[0] = lamps[35];
     drive[1] = wave;
     drive[2] = kick;
