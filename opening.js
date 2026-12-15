@@ -32,7 +32,7 @@ window.kenFilaments = (() => {
     uniform vec2 canvasOrigin;
     uniform float scale;
     uniform float time;
-    uniform float msPerPixel;
+    uniform float msPerPixel, identity;
     uniform vec3 entryA,entryB,entryEye;
     out vec3 light;
     out float halo;
@@ -62,16 +62,27 @@ window.kenFilaments = (() => {
       float spin = seed * 96. + flight * 5.;
       pos += vec2(cos(spin), sin(spin)) * flight * (1.7 + 52. * pow(grain, 5.));
 
+      if(identity==11.){
+        float swirl=dest.x*.013+band*2.2+flight*5.6;
+        pos=dest+flight*vec2(84.+36.*cos(swirl),42.*sin(swirl)+grain*11.);
+        pos+=flight*flight*vec2(19.*sin(spin),28.*cos(spin));
+      }else if(identity==12.){
+        float cut=floor(flight*10.+.5)*.1;
+        pos=dest+vec2(1.,-.57)*cut*(52.+86.*grain);
+        pos.y+=cut*(drift-.5)*6.;
+      }
       float heat = smoothstep(-205., 28., life);
       float fade = smoothstep(-520., -320., life) * (1. - smoothstep(35., 295., life));
       float flash = exp(-abs(life) * .014);
       halo = step(.929, fract(seed * 18.1));
       float size = mix(1. + grain * 1.1, 1.42, heat) + .58 * flash;
+      if(identity==12.)halo=0.;
       gl_PointSize = scale * mix(size, 14. + 9. * flash, halo);
       float flow=.5+.5*sin(dest.x*.023-dest.y*.034-time*.006+drift*1.65);
       vec3 vapor=mix(entryA,entryB,flow);
       vec3 core=mix(entryEye,vec3(1.),.46);
       vec3 pigment=mix(vapor,core,heat*(1.-halo)*.84);
+      if(identity==12.)pigment=mix(entryA,entryB,step(.72,grain));
       if(grain>.97) pigment=core*1.21;
       float strength = mix(.28 + .36 * grain, .39, heat) + .34 * flash;
       light = pigment * fade * strength * samplePoint.z * mix(1., .105, halo);
@@ -86,7 +97,7 @@ window.kenFilaments = (() => {
       vec2 p = gl_PointCoord * 2. - 1.;
       float r = dot(p, p);
       float intensity = mix(1. - smoothstep(.08, 1., r), exp(-r * 5.), halo);
-      color = vec4(light * intensity, light.r * intensity);
+      color = vec4(light * intensity, max(light.r,max(light.g,light.b)) * intensity);
     }`;
   let activeRun;
 
@@ -123,11 +134,13 @@ window.kenFilaments = (() => {
     gl.uniform2f(gl.getUniformLocation(program, 'canvasOrigin'),left,top);
     const palette=window.kenPalette||[[197,238,255],[38,147,255],[201,54,255]];
     ['entryEye','entryA','entryB'].forEach((key,i)=>gl.uniform3fv(gl.getUniformLocation(program,key),palette[i].map(c=>c/255)));
+    const identity=gl.getUniformLocation(program,'identity');
     const pixelScale = gl.getUniformLocation(program, 'scale');
     gl.uniform1f(gl.getUniformLocation(program, 'msPerPixel'), msPerPixel);
     const clock = gl.getUniformLocation(program, 'time');
     return (elapsed, opening, mode, speed, firstLetter) => {
       gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform1f(identity,opening?window.kenOpening||0:0);
       gl.uniform1f(pixelScale, gl.drawingBufferWidth / width);
       const time = opening ?
         elapsed-firstLetter+offset*msPerPixel :
@@ -265,7 +278,7 @@ window.kenFilaments = (() => {
   const initialWidth = innerWidth;
   const initialHeight = innerHeight;
   let run;
-  const timer = setTimeout(finish,3000);
+  const timer = setTimeout(finish,3890);
   window.addEventListener('pointerdown',finish);
   window.addEventListener('keydown',finish);
   window.addEventListener('resize',onResize);
