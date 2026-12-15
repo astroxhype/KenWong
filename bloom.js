@@ -2256,6 +2256,7 @@ function createShaderProgram(gl, vertex, fragment) {
     nap=null;
 
   }
+  const sleepDelayMs=120_000;
   function sleepPlan(now,idle){
     napArms.fill(0);
     if(reduce.matches || dj || outro || flight.active || bootAge<3){
@@ -2266,7 +2267,7 @@ function createShaderProgram(gl, vertex, fragment) {
       roamX-Math.max(roamBounds.left,Math.min(0,roamBounds.right)),
       roamY-Math.max(roamBounds.top,Math.min(0,roamBounds.bottom))
     )>4;
-    if(idle<9000 || held || awayFromHome || act?.name==='cloak' || act?.name==='searchlight'){
+    if(idle<sleepDelayMs || held || awayFromHome || act?.name==='cloak' || act?.name==='searchlight'){
       if(nap)beginWake(now);
       return;
     }
@@ -2529,7 +2530,7 @@ function createShaderProgram(gl, vertex, fragment) {
   function noteInput(now) {
     idleDone=false;
     beginWake(now);
-    if (!reduce.matches && now-Math.max(lastInput,readingUntil) >= 9000) {
+    if (!reduce.matches && now-Math.max(lastInput,readingUntil) >= sleepDelayMs) {
 
       wakeAt = now;
       pointer.time = now;
