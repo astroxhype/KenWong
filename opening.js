@@ -1,3 +1,8 @@
+// Keep the compact layout on narrow or short displays.
+const stackPanel=document.querySelector('.stack');
+if(stackPanel && matchMedia('(min-width: 760px) and (min-height: 820px)').matches){
+  stackPanel.open=true;
+}
 // Measure words in place so the browser keeps control of line breaking,
 // kerning, and the baseline of the italic phrase in the introduction.
 function paintLabel(ctx, label) {
@@ -263,7 +268,7 @@ window.kenFilaments = (() => {
 
   const main = document.querySelector('main');
   const allLabels = main.querySelectorAll(
-    '.name, #sound-label, .intro p, #surprise span, section h2, .email a'
+    '.name, #sound-label, .intro p, #surprise span, .stack summary span, .stack dt, .stack dd, section h2, .email a'
   );
   const labels = Array.from(allLabels).filter(label => {
     const rect = label.getBoundingClientRect();
