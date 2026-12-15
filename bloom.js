@@ -832,15 +832,11 @@ function createShaderProgram(gl, vertex, fragment) {
     ['Voltage',[255,173,246],[255,12,99],[179,64,255],[2,1,3,0,4,7,5,6]],
     ['Gilded eclipse',[255,235,169],[255,132,15],[255,244,156],[0,7,1,6,2,5,3,4]],
     ['Pulse',[167,255,222],[13,255,124],[0,204,255],[4,3,5,2,6,1,7,0]]
-    ,['Liquid Mercury',[58,244,255],[22,201,244],[255,182,99],[2,6,3,7,4,0,5,1]],
-    ['Manga Demon',[255,19,45],[250,22,53],[253,229,193],[3,7,1,5,4,0,2,6]]
   ];
   let openingID=0,entryTheme=null;
   const openingColors=new Float32Array(6);
   function pickOpening(){
-    const key='ken-duo-v1';
-    const forced=({mercury:11,manga:12})[String(window.location?.hash||'').slice(1)];
-    const preview=Number.isInteger(forced);
+    const key='ken-openings-v2';
     let deck=[],last=-1;
     try{
       const saved=JSON.parse(localStorage.getItem(key));
@@ -855,12 +851,10 @@ function createShaderProgram(gl, vertex, fragment) {
         const j=Math.floor(Math.random()*(i+1));
         [deck[i],deck[j]]=[deck[j],deck[i]];
       }
-      // Showcase the two new materials first on the first cycle only.
-      if(last===-1)deck=[11,12,...deck.filter(i=>i<11)];
       if(deck[0]===last)[deck[0],deck[1]]=[deck[1],deck[0]];
     }
-    openingID=preview?forced:deck.shift();
-    if(!preview)try{localStorage.setItem(key,JSON.stringify({last:openingID,deck}))}catch{}
+    openingID=deck.shift();
+    try{localStorage.setItem(key,JSON.stringify({last:openingID,deck}))}catch{}
     const style=openings[openingID];
     entryTheme=style;
     window.kenPalette=style.slice(1,4);
