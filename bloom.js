@@ -661,8 +661,10 @@ function createShaderProgram(gl, vertex, fragment) {
       restart();
     }
   }
-  function flyHome(t) {
+  function flyHome(age) {
     if(!hero)return;
+    // Hold the camera until the visor has reached steady power.
+    const t=3*Math.max(0,(age-1.10)/1.90);
     const fluid=openingID===11,ink=openingID===12;
     const u=ink?ramp(t,2.12,2.9):fluid?ramp(t,1.86,2.98):Math.max(0,Math.min(1,(t-1.88)/1.10));
     // Quintic easing makes both position and acceleration continuous at rest.
@@ -706,11 +708,12 @@ function createShaderProgram(gl, vertex, fragment) {
   });
   window.addEventListener('openingend',()=>{if(!entryTheme && reduce.matches && modeIndex===0)pickOpening();dockInstantly();});
   function ignitionLevel(age){
-    // A soft initial charge dips under load, then climbs to steady output.
-    const charge=.48*ramp(age,.06,.33);
-    const dip=.24*beat(age,.37,.51,.58,.76);
-    const steady=ramp(age,.63,1.02);
-    return (charge-dip)*(1-steady)+steady;
+    // The eyelids open on their own clock. Power catches twice afterward.
+    const standby=.19*ramp(age,.06,.51);
+    const first=.63*beat(age,.61,.65,.69,.75);
+    const second=.70*beat(age,.79,.84,.89,.94);
+    const steady=ramp(age,.94,1.07);
+    return Math.max(standby,first,second,steady);
   }
   function updateSystems(now,dt){
     if(reduce.matches || held || dj || outro) bootStart=-Infinity;
@@ -755,6 +758,14 @@ function createShaderProgram(gl, vertex, fragment) {
   function startupPose(){
     applyStartupPose();
     if(!hero)return;
+    const hold=1-ramp(bootAge,1.10,1.34);
+    for(let i=0;i<3;i++)faceState.tilt[i]*=1-hold;
+    for(let i=0;i<2;i++){
+      const aperture=ramp(bootAge,.03+i*.045,.57+i*.045);
+      faceState.lids[i]+=(aperture-faceState.lids[i])*hold;
+      faceState.offset[i]*=1-hold;
+      faceState.gaze[i]*=1-hold;
+    }
     const kick=introImpulse(bootAge-1.49);
     const landing=introImpulse(bootAge-2.54);
     faceState.tilt[1]+=.105*kick-.082*landing;
@@ -2177,10 +2188,11 @@ function createShaderProgram(gl, vertex, fragment) {
     const height=bloom.clientHeight||width;
     const dockX=bloom.offsetLeft??innerWidth-width;
     const dockY=bloom.offsetTop??innerHeight-height;
-    const left=x-dockX,top=y-dockY;
-    // Use the whole visible viewport, including the original bottom-right dock.
-    roamBounds={left,right:Math.max(left,x+w-width-dockX),
-      top,bottom:Math.max(top,y+h-height-dockY)};
+    const left=x-dockX;
+    const bottom=Math.max(y-dockY,y+h-height-dockY);
+    const signatureBottom=document.querySelector('.signature')?.getBoundingClientRect().bottom??y;
+    const top=Math.min(bottom,Math.max(y,signatureBottom+8)-dockY);
+    roamBounds={left,right:Math.max(left,x+w-width-dockX),top,bottom};
   }
 
   function pickRoamTarget(now,span,curiosity){
@@ -4321,6 +4333,13 @@ function createShaderProgram(gl, vertex, fragment) {
           edgeB*bell(gap+.086,.023)*(.31+rim);
       }
       // A narrow strip light bends around the curved shell and splits at bevels.
+      if(introTime>.61 && introTime<1.21){
+        float flash=.62*bell(introTime-.666,.034)+.78*bell(introTime-.855,.046)+.66*bell(introTime-1.08,.052);
+        float sweep=smoothstep(.62,1.15,introTime);
+        float seam=local.y-.21*local.x+.14*N.y+.24-.54*sweep;
+        float streak=bell(seam,.019)+.26*bell(seam,.086);
+        base+=flash*streak*(.36+.64*rim)*(mix(edgeA,edgeB,smoothstep(-.35,.35,local.x))+.22);
+      }
       if(introTime>1.46 && introTime<2.46){
         float sweep=smoothstep(1.46,2.46,introTime);
         float line=local.x+.38*local.y+.25*N.x-.12*N.y+1.62-3.24*sweep;
@@ -5533,6 +5552,15 @@ function createShaderProgram(gl, vertex, fragment) {
         redEdge+=shine*(.15+openingColors[0]*(1-mix)+openingColors[3]*mix);
         greenEdge+=shine*(.15+openingColors[1]*(1-mix)+openingColors[4]*mix);
         blueEdge+=shine*(.15+openingColors[2]*(1-mix)+openingColors[5]*mix);
+      }
+      if(hero && bootAge>.61 && bootAge<1.21 && !glasses){
+        const flash=.62*bell(bootAge-.666,.034)+.78*bell(bootAge-.855,.046)+.66*bell(bootAge-1.08,.052);
+        const seam=y-.21*x+.14*ny+.24-.54*ramp(bootAge,.62,1.15);
+        const streak=255*flash*(bell(seam,.019)+.26*bell(seam,.086))*(.36+.64*rim);
+        const blend=ramp(x,-.35,.35);
+        redEdge+=streak*(.22+openingColors[0]*(1-blend)+openingColors[3]*blend);
+        greenEdge+=streak*(.22+openingColors[1]*(1-blend)+openingColors[4]*blend);
+        blueEdge+=streak*(.22+openingColors[2]*(1-blend)+openingColors[5]*blend);
       }
       const outer = (1-inner)*255*light;
       const core = inner*255*light;
