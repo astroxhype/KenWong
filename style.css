@@ -190,10 +190,10 @@ section h2 {
 [hidden] { display: none !important; }
 #bloom {
   width: var(--size);
-  height: calc(var(--size) * .72);
+  height: var(--size);
   position: fixed;
-  right: 0;
-  bottom: 0;
+  left: calc((100% - var(--size)) / 2);
+  bottom: env(safe-area-inset-bottom, 0px);
   overflow: hidden;
   contain: paint;
   cursor: grab;
@@ -203,12 +203,11 @@ section h2 {
 }
 #bloom:active { cursor: grabbing; }
 #bloom canvas {
-  width: 86%;
-  height: 94%;
+  width: 100%;
+  height: 100%;
   position: absolute;
-  left: 14%;
-  top: 6%;
-  transform-origin: 58.14% 80.26%;
+  inset: 0;
+  transform-origin: 50% 50%;
 }
 #bloom:focus-visible { outline: none; }
 #bloom:focus-visible canvas { filter: drop-shadow(0 0 7px var(--accent)); }
@@ -516,22 +515,7 @@ html:not(.opening) #bloom:not(.on-stage):not(.cloaking) canvas {
   transform-origin:50% 50%;
 }
 
-#bloom {z-index:4}
+#bloom {z-index:6}
 main :is(a,button) {position:relative;z-index:5}
 
 #bloom.carrying {cursor:grabbing}
-#bloom::after {
-  content:"";
-  position:absolute;
-  pointer-events:none;
-  left:var(--touch-x,50%);
-  top:var(--touch-y,50%);
-  width:19%;
-  aspect-ratio:1;
-  border-radius:50%;
-  translate:-50% -50%;
-  opacity:var(--pressure,0);
-  background:radial-gradient(circle, #0007 5%,transparent 40%,var(--entry-eye,#98efff) 45%,transparent 49%,transparent 61%,#c3faff66 63%,transparent 68%);
-  scale:calc(.74 + .32 * var(--pressure,0));
-  mix-blend-mode:screen;
-}

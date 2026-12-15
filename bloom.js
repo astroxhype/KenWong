@@ -490,7 +490,7 @@ function createShaderProgram(gl, vertex, fragment) {
     readingUntil=performance.now()+(scenes.includes(cue)?0:15000);
   },{once:true});
   const grip={x:0,y:0,localX:0,localY:0,pressure:0,depth:0,speed:0,
-    swing:0,angularSpeed:0,rotate:false,dropped:-Infinity};
+    swing:0,angularSpeed:0,velocityX:0,velocityY:0,rotate:false,dropped:-Infinity};
   function updateGrip(now,dt){
     const carrying=held&&dragged&&!grip.rotate;
     const target=held&&!reduce.matches?grip.pressure:0;
@@ -499,21 +499,38 @@ function createShaderProgram(gl, vertex, fragment) {
     for(let i=0;i<steps;i++){
       grip.speed+=((target-grip.depth)*980-41*grip.speed)*h;
       grip.depth+=grip.speed*h;
-      const torque=carrying?-.21*grip.localX-.18*Math.tanh((grip.x-roamX)/34):0;
+      // An off-center grip tips the shell. Horizontal and vertical acceleration
+      // tug on the center of mass and the shell rings down after release.
+      const torque=carrying ? -.26*grip.localX
+        -.24*Math.tanh((grip.x-roamX-grip.velocityX*.02)/28)
+        +.17*grip.localX*Math.tanh((grip.y-roamY)/26) : 0;
       grip.angularSpeed+=((torque-grip.swing)*143-13*grip.angularSpeed)*h;
       grip.swing+=grip.angularSpeed*h;
-      if(carrying){
-        const follow=reduce.matches?1:1-Math.exp(-h*39);
-        roamX+=(grip.x-roamX)*follow;
-        roamY+=(grip.y-roamY)*follow;
+      if(carrying || now-grip.dropped<650){
+        if(reduce.matches){
+          roamX=grip.x;
+          roamY=grip.y;
+          continue;
+        }
+        const damping=carrying?61:34;
+        const stiffness=carrying?1160:520;
+        grip.velocityX+=((grip.x-roamX)*stiffness-grip.velocityX*damping)*h;
+        grip.velocityY+=((grip.y-roamY)*stiffness-grip.velocityY*damping)*h;
+        roamX+=grip.velocityX*h;
+        roamY+=grip.velocityY*h;
+        const {left,right,top,bottom}=roamBounds;
+        if(roamX<left||roamX>right){
+          roamX=Math.max(left,Math.min(right,roamX));
+          grip.velocityX*= -.16;
+        }
+        if(roamY<top||roamY>bottom){
+          roamY=Math.max(top,Math.min(bottom,roamY));
+          grip.velocityY*= -.16;
+        }
       }
     }
     if(reduce.matches){grip.depth=grip.speed=grip.swing=grip.angularSpeed=0}
     if(grip.depth<.001&&target===0&&Math.abs(grip.speed)<.01)grip.depth=grip.speed=0;
-    if(grip.depth>0||grip.visible){
-      bloom.style.setProperty('--pressure',String(Math.max(0,grip.depth)));
-      grip.visible=grip.depth>0;
-    }
     bloom.classList.toggle('carrying',carrying);
   }
 
@@ -653,7 +670,7 @@ function createShaderProgram(gl, vertex, fragment) {
     const arc=4*glide*(1-glide);
     const x=hero.x*(1-glide)+(fluid?hero.lift*.47*arc*Math.cos(4*glide):0);
     const y=hero.y*(1-glide)-hero.lift*arc*(ink?.17:fluid?1.26:1);
-    // Pull out from the eye line before the original flight to the corner.
+    // Pull out from the eye line before the original flight to the bottom center.
     const close=fluid?1-ramp(t,.22,1.32)+.105*beat(t,1.33,1.56,1.58,1.96):
       ink?1-.44*ramp(t,.31,.79)-.32*ramp(t,.83,1.32)-.24*ramp(t,.23,1.38)+.12*beat(t,1.5,1.69,1.72,2.04):
       1-ramp(t,.31,1.55);
@@ -679,10 +696,9 @@ function createShaderProgram(gl, vertex, fragment) {
     openingPrepared=false;
     bootStart=event.detail;
     const box=bloom.getBoundingClientRect(),side=box.width;
-    // Full square surface starts at (14%,6%) inside the corner button.
     const eyeLine=.5-.112*.71/(2*(1-frontSurfaceZ(.173,.112)/cameraDistance));
-    hero={x:innerWidth/2-box.left-.64*side,
-      y:innerHeight/2-box.top-.06*box.height-eyeLine*side,
+    hero={x:innerWidth/2-box.left-.5*side,
+      y:innerHeight/2-box.top-eyeLine*side,
       lift:Math.min(68,innerHeight*.092),scale:Math.min(1.35,500/side,innerWidth*.94/side,innerHeight*.91/side)};
     bloom.style.setProperty('--eye-line',eyeLine*100+'%');
     flyHome(0);
@@ -5913,6 +5929,7 @@ function createShaderProgram(gl, vertex, fragment) {
     held = true;
     updateRoamBounds();
     grip.rotate=event.shiftKey;
+    grip.velocityX=grip.velocityY=0;
     grip.x=roamX;
     grip.y=roamY;
     grip.originX=roamX;
@@ -5922,8 +5939,6 @@ function createShaderProgram(gl, vertex, fragment) {
     grip.localX=2*(grabX-box.left)/box.width-1;
     grip.localY=1-2*(grabY-box.top)/box.width;
     grip.pressure=.55+.45*(event.pressure||.5);
-    bloom.style.setProperty('--touch-x',(grabX-box.left)+'px');
-    bloom.style.setProperty('--touch-y',(grabY-box.top)+'px');
     gesture.press=closestArm(grabX,grabY);
     locateTouch(grabX,grabY);
     disturb(contact[0],contact[1],.56);
@@ -5935,8 +5950,6 @@ function createShaderProgram(gl, vertex, fragment) {
     gripDuration = releasedAt-gripAt;
     if(event?.type==='pointerup' && grip.rotate && spinDistance>bloom.clientWidth*1.72 && releasedAt-spinAt<450) react('dizzy',releasedAt);
     if(dragged&&!grip.rotate){
-      roamX=grip.x;
-      roamY=grip.y;
       grip.dropped=releasedAt;
       nextRoam=releasedAt+4200;
       noteInput(releasedAt);
