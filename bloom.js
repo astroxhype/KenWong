@@ -2066,10 +2066,10 @@ function createShaderProgram(gl, vertex, fragment) {
     if(previewCue&&!act&&!hero&&!held&&!nap&&!waking&&bootAge>=3&&idle>=4100&&idle<6500){
       idleDone=true;react(chooseAntic(),now);return;
     }
-    if(!held && !act && now-stareAt>=5000 && idle<9000){
+    if(nearBottomDock() && !held && !act && now-stareAt>=5000 && idle<9000){
       stareAt=Infinity;idleDone=true;react(['aware','shy','love'][featureTurn++%3],now);
     }
-    if(!act && !held && !idleDone && idle>=4600 && idle<(openingID>=11?6400:5200) && stareAt===Infinity && !roamDuration && !hero && !nap && !waking){
+    if(nearBottomDock() && !act && !held && !idleDone && idle>=4600 && idle<(openingID>=11?6400:5200) && stareAt===Infinity && !roamDuration && !hero && !nap && !waking){
       idleDone=true;react(chooseAntic(),now);
     }
 
@@ -2165,6 +2165,9 @@ function createShaderProgram(gl, vertex, fragment) {
   let roamBounds={left:0,right:0,top:0,bottom:0};
   let roamStride=0, roamHeading=0, roamArrival=false, nextDecision=0;
   let lastRoamFrame=0, distanceWalked=0, lastVisited=0;
+  function nearBottomDock(){
+    return roamY>=roamBounds.bottom-bloom.clientWidth*.28;
+  }
 
   function updateRoamBounds(){
     const viewport=window.visualViewport;
@@ -2195,6 +2198,10 @@ function createShaderProgram(gl, vertex, fragment) {
     if(!follow&&Math.hypot(roamTarget-lastVisited,roamTargetY-lastVisitedY)<width*.36){
       roamTarget=roamX>(left+right)*.5?left:right;
       roamTargetY=roamY>(top+bottom)*.5?top:bottom;
+    }
+    // Return to the bottom for the occasional idle performance.
+    if(now>=readingUntil+3600 && now-Math.max(lastInput,readingUntil)>3600) {
+      roamTargetY=bottom;
     }
     nextDecision=now+850+Math.random()*900;
   }
@@ -2256,7 +2263,7 @@ function createShaderProgram(gl, vertex, fragment) {
       roamY=lastVisitedY=roamTargetY;
       roamDuration=0;
       roamVelocity=roamVelocityY=0;
-      if(roamArrival&&!idleDone&&quiet<5700){
+      if(nearBottomDock()&&roamArrival&&!idleDone&&quiet<5700){
         idleDone=true;
         react(chooseAntic(),now);
       }
@@ -3261,6 +3268,54 @@ function createShaderProgram(gl, vertex, fragment) {
     facePixelsPerUnit = side*.5*modelScale/(1-depth/cameraDistance);
     out[0] = rect.left+(1+faceState.offset[0])*side*.5+(r[0]*x+r[3]*y+r[6]*z)*facePixelsPerUnit;
     out[1] = rect.top+(1-faceState.offset[1])*side*.5-(r[1]*x+r[4]*y+r[7]*z)*facePixelsPerUnit;
+  }
+
+  // A separate pointer surface follows the rendered shell. Its unpainted
+  // areas let taps and scrolling pass through to the page.
+  const pointerSvgNS='http://www.w3.org/2000/svg';
+  const pointerSurface=document.createElementNS?.(pointerSvgNS,'svg');
+  const pointerShape=document.createElementNS?.(pointerSvgNS,'path');
+  if(pointerSurface && pointerShape){
+    pointerSurface.classList.add('mascot-hit-area');
+    pointerSurface.setAttribute('aria-hidden','true');
+    pointerSurface.append(pointerShape);
+    bloom.append(pointerSurface);
+  }
+  const hitPoint=[0,0];
+  function updateMascotHitArea(){
+    if(!pointerShape || hero || wideStage || document.hidden){
+      pointerShape?.removeAttribute('d');
+      return;
+    }
+    const side=bloom.clientWidth;
+    const localRect={left:0,top:0};
+    const point=(x,y,z)=>{
+      projectMascotPoint(hitPoint,x,y,z,localRect,side);
+      return hitPoint.map(value=>Math.round(value*10)/10).join(',');
+    };
+    const body=[];
+    for(let i=0;i<32;i++){
+      const angle=i*Math.PI/16;
+      body.push(point(.632*Math.cos(angle),.632*Math.sin(angle),.095));
+    }
+    let path='M'+body.join('L')+'Z';
+    for(let i=0;i<axes.length;i++){
+      const [x,y]=axes[i];
+      const end=.982+travel[i];
+      const start=.54;
+      const width=.136;
+      const k=i===3?0:i===1?3:i===5?6:9;
+      const tipX=i%2===1?palms[k]:0,tipY=i%2===1?palms[k+1]:0;
+      const tipZ=i%2===1?palms[k+2]:0;
+      const arm=[
+        point(start*x+width*y,start*y-width*x,.08),
+        point(end*x+width*y+tipX,end*y-width*x+tipY,.08+tipZ),
+        point(end*x-width*y+tipX,end*y+width*x+tipY,.08+tipZ),
+        point(start*x-width*y,start*y+width*x,.08)
+      ];
+      path+='M'+arm.join('L')+'Z';
+    }
+    pointerShape.setAttribute('d',path);
   }
 
   function projectFaceAnchor(out) {
@@ -5629,6 +5684,7 @@ function createShaderProgram(gl, vertex, fragment) {
     fitCloakStage(now);
     paint();
     renderAlloy(now,dt);
+    updateMascotHitArea();
     paintedAt=now;
     pacing.cost+=(performance.now()-started-pacing.cost)*.12;
     if (!reduce.matches) restart();
