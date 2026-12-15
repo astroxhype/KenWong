@@ -1335,6 +1335,13 @@ function createShaderProgram(gl, vertex, fragment) {
     if(act && !reduce.matches){
       const age=(now-act.start)*.001;
       for(let i=0;i<8;i++){
+        if(act.name==='searchlight'){
+          const delay=((i+2)%8)*.068;
+          const off=beat(age,.45+delay,.66+delay,6+delay,6.22+delay);
+          setLamp(i,[0,0,0],0,0,off);
+          const spark=beat(age-delay,6.13,6.23,6.27,6.47);
+          setLamp(i,[180,225,255],1.16,1,spark*.82);
+        }
         if(act.name==='blackout'){
           const off=beat(age,0,.32,2.24+i*.16,2.52+i*.16);
           setLamp(i,[0,0,0],0,0,off);
@@ -1343,6 +1350,15 @@ function createShaderProgram(gl, vertex, fragment) {
           const fire=beat(age,0,.88,1.4+i*.09,3.85+i*.07);
           setLamp(i,[255,48+117*fire,9],1.32,1,fire);
         }
+      }
+    }
+    if(act?.name==='searchlight'){
+      const age=(now-act.start)*.001;
+      const power=.2+1.75*beat(age,1.18,1.5,5.68,6.18);
+      setLamp(8,[216,239,255],power,1,beat(age,.35,.9,5.97,6.48));
+      if(age>=6 && !act.chimed){
+        act.chimed=true;
+        bloom.dispatchEvent(new Event('reactor-start'));
       }
     }
     drive[0] = lamps[35];
@@ -1564,7 +1580,7 @@ function createShaderProgram(gl, vertex, fragment) {
   // owns these channels while a set or its exit is playing.
   // Each feature fits between the intro and the existing nine-second sleep cue.
   const features=['overclock','blackout','cloak','aware','rain'];
-  const scenes=[...features,'knock','handshake','heat','magnet','reflection','breathing'];
+  const scenes=[...features,'searchlight','knock','handshake','heat','magnet','reflection','breathing'];
   const cue=String(window.location?.hash||'').slice(1);
   let previewCue=scenes.includes(cue)?cue:'', featureTurn=0;
   // Direct links preview one performance, without changing the idle rotation.
@@ -1622,7 +1638,113 @@ function createShaderProgram(gl, vertex, fragment) {
       queueMicrotask(()=>{if(!held || !dragged)react('heat',performance.now());});
     }
   });
+  let searchLayer=null;
+  let nextSearch=false;
+  try{nextSearch=localStorage.getItem('ken-blackout')==='search'}catch{}
+  function searchPose(t){
+    const scan=beat(t,1.15,1.69,5.25,5.69);
+    const progress=ramp(t,1.58,5.48);
+    const phase=progress*Math.PI*3.3+act.phase;
+    const content=document.querySelector('main').getBoundingClientRect();
+    const x=(content.left+content.width*(.5+.32*Math.sin(phase)))/innerWidth;
+    const first=Math.max(.09,Math.min(.45,(content.top+35)/innerHeight));
+    const y=first+(.9-first)*progress;
+    act.target=[x,y];
+    const f=faceState;
+    const lock=beat(t,0,.48,6.12,6.95);
+    f.tilt[0]+=(scan*(x-.68)*.56-f.tilt[0])*lock;
+    f.tilt[1]+=(scan*(.74-y)*.49-f.tilt[1])*lock;
+    f.tilt[2]+=(.06*scan*Math.sin(phase)-f.tilt[2])*lock;
+    f.gaze[0]+=(scan*(x-.65)-f.gaze[0])*lock;
+    f.gaze[1]+=(scan*(.8-y)-f.gaze[1])*lock;
+    const aperture=.45+.5*beat(t,1.18,1.53,5.16,5.63);
+    for(let i=0;i<2;i++) f.lids[i]+=(aperture-f.lids[i])*lock;
+    f.power+=(1.24-f.power)*lock;
+  }
+  function clearSearch(){
+    if(!searchLayer)return;
+    searchLayer.remove();
+    searchLayer=null;
+    bloom.style.removeProperty('filter');
+  }
+  document.addEventListener('visibilitychange',clearSearch);
+  function paintSearch(now){
+    if(act?.name!=='searchlight'||reduce.matches||!act.target)return clearSearch();
+    const t=(now-act.start)*.001;
+    if(t>=7)return clearSearch();
+    if(!searchLayer){
+      searchLayer=document.createElement('canvas');
+      searchLayer.setAttribute('aria-hidden','true');
+      searchLayer.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5';
+      document.body.append(searchLayer);
+    }
+    const c=searchLayer.getContext('2d');
+    if(!c)return clearSearch();
+    const w=innerWidth,h=innerHeight;
+    const density=Math.min(1.4,devicePixelRatio,1100/Math.max(w,h));
+    const width=Math.round(w*density),height=Math.round(h*density);
+    if(searchLayer.width!==width||searchLayer.height!==height){
+      searchLayer.width=width;
+      searchLayer.height=height;
+    }
+    c.setTransform(width/w,0,0,height/h,0,0);
+    c.clearRect(0,0,w,h);
+    const dark=.47*beat(t,0,.10,.15,.26)+.33*beat(t,.26,.34,.38,.45)+beat(t,.42,.74,6,6.82);
+    const beam=beat(t,1.22,1.57,5.33,5.7);
+    const low=beat(t,.65,1.19,5.98,6.55);
+    bloom.style.filter='brightness('+(1-.73*low+.26*beam)+')';
+    c.fillStyle='rgba(0,0,0,'+dark+')';
+    c.fillRect(0,0,w,h);
+    if(!beam)return;
+    const surface=canvas.hidden?softwareCanvas:canvas;
+    const rect=surface.getBoundingClientRect();
+    const eyes=[];
+    const radius=Math.min(w*.29,155);
+    for(const side of [-1,1]){
+      const eye=[0,0];
+      projectMascotPoint(eye,side*.173+.039*faceState.gaze[0],.112+.037*faceState.gaze[1],faceAnchorZ,rect,rect.width);
+      const tx=w*act.target[0]+side*radius*.34;
+      const ty=h*act.target[1];
+      const hole=c.createRadialGradient(tx,ty,0,tx,ty,radius);
+      hole.addColorStop(0,'black');
+      hole.addColorStop(.36,'rgba(0,0,0,.93)');
+      hole.addColorStop(1,'transparent');
+      c.save();
+      c.globalCompositeOperation='destination-out';
+      c.globalAlpha=beam;
+      c.fillStyle=hole;
+      c.fillRect(tx-radius,ty-radius,2*radius,2*radius);
+      c.restore();
+      eyes.push([eye,tx,ty]);
+    }
+    for(const [[x,y],tx,ty] of eyes){
+      const length=Math.hypot(tx-x,ty-y);
+      c.save();
+      c.translate(x,y);
+      c.rotate(Math.atan2(ty-y,tx-x));
+      c.globalCompositeOperation='lighter';
+      c.globalAlpha=beam;
+      const haze=c.createLinearGradient(0,0,length,0);
+      haze.addColorStop(0,'#c4ecff17');
+      haze.addColorStop(.65,'#89bdff05');
+      haze.addColorStop(1,'#87baff00');
+      c.fillStyle=haze;
+      for(let layer=1;layer<=6;layer++){
+        const spread=radius*layer/6;
+        c.beginPath();c.moveTo(0,0);c.lineTo(length,spread);c.lineTo(length,-spread);c.fill();
+      }
+      c.fillStyle='#d0efff';
+      for(let i=1;i<=48;i++){
+        const u=(i*.618+t*.036)%1;
+        const v=Math.sin(i*77.3+t*.46);
+        c.globalAlpha=beam*.45*Math.sin(u*Math.PI)*(1-Math.abs(v));
+        c.fillRect(length*u,radius*u*v,1.35,1.35);
+      }
+      c.restore();
+    }
+  }
   function scenePose(name,t,side,env){
+    if(name==='searchlight'){searchPose(t);return}
     if(name==='rain'){
       faceState.tilt[2]+=.18*Math.sin(24*t)*beat(t,7.26,7.44,7.65,8.05);
       return;
@@ -1700,7 +1822,7 @@ function createShaderProgram(gl, vertex, fragment) {
       else if(act.name==='handshake')setLamp(i,spectrumAt((t*.75+i/8)%1),1.24,1,beat(t,0,.28,1.85,2.51));
     }
   }
-  const acts={blackout:4.1,rain:10.5,heat:4.6,magnet:5,reflection:5,breathing:5,overclock:2.89,cloak:6.86,aware:3.15,handshake:2.61,orbit:2.32,swell:2.32,cascade:2.32,draw:2.32,stamp:2.32,echo:2.32,knock:1.81,happy:1.85,dizzy:3.2,sneeze:2.48,shy:3.15,
+  const acts={searchlight:7,blackout:4.1,rain:10.5,heat:4.6,magnet:5,reflection:5,breathing:5,overclock:2.89,cloak:6.86,aware:3.15,handshake:2.61,orbit:2.32,swell:2.32,cascade:2.32,draw:2.32,stamp:2.32,echo:2.32,knock:1.81,happy:1.85,dizzy:3.2,sneeze:2.48,shy:3.15,
     nightmare:2.95,bored:2.62,copy:1.72,equalizer:2.42,
     return:1.78,escape:3.24,disco:6.4};
   const reactionArms=new Float32Array(8), expressionLED=new Float32Array(4);
@@ -1754,7 +1876,13 @@ function createShaderProgram(gl, vertex, fragment) {
 
   function react(name,now=performance.now()){
     if(!acts[name] || reduce.matches || dj || outro || flight.active || document.hidden) return;
+    if(name==='blackout'){
+      if(nextSearch)name='searchlight';
+      nextSearch=!nextSearch;
+      try{localStorage.setItem('ken-blackout',nextSearch?'search':'original')}catch{}
+    }
     act={name,start:now,side:Math.random()<.5?-1:1};
+    if(name==='searchlight')act.phase=Math.random()*Math.PI*2;
     if(name==='disco') triggerSweep(now);
     restart();
   }
@@ -2087,7 +2215,7 @@ function createShaderProgram(gl, vertex, fragment) {
       roamX-Math.max(roamBounds.left,Math.min(0,roamBounds.right)),
       roamY-Math.max(roamBounds.top,Math.min(0,roamBounds.bottom))
     )>4;
-    if(idle<9000 || held || awayFromHome || act?.name==='cloak'){
+    if(idle<9000 || held || awayFromHome || act?.name==='cloak' || act?.name==='searchlight'){
       if(nap)beginWake(now);
       return;
     }
@@ -2229,7 +2357,7 @@ function createShaderProgram(gl, vertex, fragment) {
     reactionArms.fill(0);expressionLED.fill(0);palms.fill(0);
     rainbow=false;escapeShift=0;shake=0;
     if(dj || outro || reduce.matches || flight.active){act=null;stareAt=Infinity;return;}
-    if(act&&features.includes(act.name)&&(held||nap||hero||waking))act=null;
+    if(act&&(features.includes(act.name)||act.name==='searchlight')&&(held||nap||hero||waking))act=null;
     if(soloActive()&&(held||hero||nap||waking||idle<4600||gesture.swipe))act=null;
     if(act && now-act.start>=acts[act.name]*1000) act=null;
     if(previewCue&&!act&&!hero&&!held&&!nap&&!waking&&bootAge>=3&&idle>=4100&&idle<6500){
@@ -4173,7 +4301,7 @@ function createShaderProgram(gl, vertex, fragment) {
       float d = length(max(q,0.)) + min(max(q.x,q.y),0.);
       return (1. - smoothstep(-blur,blur,d)) * smoothstep(.25,.6,dot(light,r));
     }
-    // Two recessed lenses. The lit portion slides inside the dark housing.
+    // Composite the luminous eye contours directly onto the shell.
     float monogram(vec2 p,float px){
       vec2 q=p*1000.;
       float d=100.;
@@ -4202,7 +4330,7 @@ function createShaderProgram(gl, vertex, fragment) {
       return -1.;
     }
 
-    vec3 lenses(vec3 metal, vec2 p, float pixel, bool showHousing, bool throughLens) {
+    vec3 lenses(vec3 metal, vec2 p, float pixel, bool throughLens) {
       float side = sign(p.x);
       float open = p.x < 0. ? lids.x : lids.y;
       vec2 q = vec2(abs(p.x)-.173,p.y-.112);
@@ -4214,12 +4342,14 @@ function createShaderProgram(gl, vertex, fragment) {
         q.y -= .15*q.x;
         q.x -= .38*q.y;
       }
-      vec2 cut = abs(q)-vec2(.095,.036);
-      float housingD = length(max(cut,0.))+min(max(cut.x,cut.y),0.)-.018;
-      float edge = 1.-smoothstep(.0,.011,abs(housingD));
-      if (showHousing && openingID<11) {
-        metal += vec3(.27,.28,.31)*edge*smoothstep(.01,.044,-q.y);
-        metal = mix(metal,vec3(.012,.014,.019),1.-smoothstep(-pixel,pixel,housingD));
+      // Keep chrome outside the physical panel independent of the LED pattern.
+      vec3 shellColor=metal;
+      vec2 frame=abs(q)-vec2(.095,.036);
+      float panelDistance=length(max(frame,0.))+min(max(frame.x,frame.y),0.)-.018;
+      float panel=1.-smoothstep(-pixel,pixel,panelDistance);
+      if(!throughLens && openingID<11){
+        if(panel<=0.)return shellColor;
+        metal=vec3(.012,.014,.019);
       }
       vec2 slot = q - vec2(side*.029*gaze.x,.016*gaze.y)*(throughLens ? .5 : 1.);
       float startWidth=side<0.?eyeStart.x:eyeStart.y;
@@ -4239,7 +4369,7 @@ function createShaderProgram(gl, vertex, fragment) {
         float age=expressionLED.w-(side>0. ? .058 : 0.);
         float amount=smoothstep(0.,.32,age)*(1.-smoothstep(1.35,2.,age));
         float cutDistance=visorDistance(int(expressionLED.x)-6,slot.x/.086,slot.y/.031,side<0.);
-        lens=mix(lens,max(lens,.031*cutDistance),amount);
+        lens=mix(lens,max(lens,.031*cutDistance),amount*(1.-smoothstep(.025,.078,lens)));
       }
       float glyph=throughLens ? 0. : expressionLED.y;
       if(glyph>0.) {
@@ -4253,7 +4383,7 @@ function createShaderProgram(gl, vertex, fragment) {
       float band = exp(-delta*delta);
       vec3 ink=mix(pigment,vec3(.08,1.,.44),glyph*step(2.5,expressionLED.x)*(1.-step(3.5,expressionLED.x)));
       core=mix(core,ink,glyph*.83);
-      if((showHousing || throughLens) && openingID>=11 && expressionLED.y<.01){
+      if(openingID>=11 && expressionLED.y<.01){
         vec3 dye=openingID==11?vec3(.04,.94,1.):vec3(1.,.015,.083);
         float aura=exp(-max(0.,lens)*31.);
         metal*=1.-.87*aura*min(1.,energy);
@@ -4264,6 +4394,7 @@ function createShaderProgram(gl, vertex, fragment) {
       metal += core*energy*(1.-smoothstep(-pixel,pixel,lens))*(throughLens ? .82+.17*drive.x : 1.);
       metal += vec3(1.)*band*(throughLens ? 0. : .6)*energy*
         (1.-smoothstep(-pixel,pixel,lens));
+      if(!throughLens && openingID<11)return mix(shellColor,metal,panel);
       return metal;
     }
 
@@ -4384,7 +4515,7 @@ function createShaderProgram(gl, vertex, fragment) {
         lensColor += steel*(.2*edge+.39*bevel)*(.3+.7*vertical);
         lensColor += reflection*(.07+.18*drive.x)*(.7*edge+light+.7*rim);
         vec2 eyePoint = local.xy-gaze*vec2(.019,.024);
-        lensColor += lenses(vec3(0.),eyePoint,pixel,false,true);
+        lensColor += lenses(vec3(0.),eyePoint,pixel,true);
         float scale = mix(1.7,1.,hud.x);
         float brackets = max(hudCorners(eyePoint-vec2(-.173,.112),scale,pixel),
           hudCorners(eyePoint-vec2(.173,.112),scale,pixel));
@@ -4704,7 +4835,7 @@ function createShaderProgram(gl, vertex, fragment) {
       }
       if (local.z > .21) {
 
-        vec3 eyes = lenses(base,local.xy-gaze*vec2(.039,.037),pixel,true,false);
+        vec3 eyes = lenses(base,local.xy-gaze*vec2(.039,.037),pixel,false);
         base = mix(eyes,base,shadow*smoothstep(.6,.98,visor));
       }
       float noise = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.00583))));
@@ -5910,7 +6041,19 @@ function createShaderProgram(gl, vertex, fragment) {
         if (glasses) {
           v -= .15*u;
           u -= .38*v;
-        } else if (openingID<11 && Math.abs(u)<.11 && Math.abs(v)<.052) steel = 4*reveal;
+        }
+        const frameX=Math.abs(u)-.095,frameY=Math.abs(v)-.036;
+        const panelDistance=Math.hypot(Math.max(0,frameX),Math.max(0,frameY))
+          +Math.min(0,Math.max(frameX,frameY))-.018;
+        const panel=glasses || openingID>=11 ? 1 : 1-ramp(panelDistance,-.003,.003);
+        if(!glasses && openingID<11){
+          steel+=(4*reveal-steel)*panel;
+          light*=1-panel;
+          white*=1-panel;
+          redEdge*=1-panel;
+          greenEdge*=1-panel;
+          blueEdge*=1-panel;
+        }
         const open = faceState.lids[left ? 0 : 1];
         const pupilX = (u-(left ? -1 : 1)*(glasses ? .0145 : .029)*gx)/eyeStart[left?0:1];
         const pupilY = v-gy*(glasses ? .008 : .016);
@@ -5922,7 +6065,7 @@ function createShaderProgram(gl, vertex, fragment) {
           const age=expressionLED[3]-(left?0:.058);
           const amount=beat(age,0,.32,1.35,2);
           const cutDistance=visorDistance(expressionLED[0]-6,pupilX/.086,pupilY/.031,left);
-          dist+=amount*Math.max(0,.031*cutDistance-dist);
+          dist+=amount*(1-ramp(dist,.025,.078))*Math.max(0,.031*cutDistance-dist);
         }
         if (!glasses && expressionLED[1]>0) {
           const x=left?u:-u;
@@ -5947,7 +6090,7 @@ function createShaderProgram(gl, vertex, fragment) {
           dist+=(glyph-dist)*expressionLED[1];
         }
         if (glasses) dist = Math.max(dist,.005-Math.abs(pupilX-.049-.46*pupilY));
-        const energy = faceState.power*eyeStart[left?2:3]*Math.min(1,open*3)*(glasses ? .82+.17*drive[0] : 1);
+        const energy = panel*faceState.power*eyeStart[left?2:3]*Math.min(1,open*3)*(glasses ? .82+.17*drive[0] : 1);
         if(!glasses && expressionLED[0]===3){
           const green=energy*expressionLED[1]*(1-ramp(dist,0,.012));
           if(green>.5){
@@ -6235,6 +6378,7 @@ function createShaderProgram(gl, vertex, fragment) {
     fitCloakStage(now);
     keepMascotInFrame();
     followMascotLight(dt);
+    paintSearch(now);
     paint();
     renderAlloy(now,dt);
     updateMascotHitArea();

@@ -165,3 +165,10 @@ document.querySelector('#bloom').addEventListener('click', () => {
   });
   window.addEventListener('pagehide',stop);
 })();
+
+document.querySelector('#bloom').addEventListener('reactor-start',()=>{
+  if(!audio || sound.getAttribute('aria-pressed')!=='true')return;
+  chime(196);
+  chime(294,.16);
+  chime(392,.34);
+});
