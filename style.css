@@ -490,3 +490,13 @@ h1,.email a,#sound {white-space:nowrap}
 }
 .arriving .ink :is(strong,em){animation-name:spectral-ink;animation-delay:calc(var(--start,.9s) + .15s)}
 
+
+#bloom.cloaking {overflow:visible;contain:none}
+#bloom.cloaking canvas, #bloom.cloaking #alloy {
+  width:calc(var(--size) * 1.68);
+  height:calc(var(--size) * 1.68);
+  left:-20%;
+  top:calc(var(--size) * -.2968);
+  transform:var(--cloak-pan);
+  pointer-events:none;
+}

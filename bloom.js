@@ -2664,7 +2664,7 @@ function createShaderProgram(gl, vertex, fragment) {
         c.restore();
         return;
       }
-      const w=size*.86,h=size*.6768;
+      const w=wideStage?size:size*.86,h=wideStage?size:size*.6768;
       const bands=pacing.tier>=2?28:48;
       const pass=beat(t,.27,.8,1.02,1.43)+beat(t,5.02,5.48,5.87,6.15);
       const sweep=cy+unit*(1.2-2.4*(t<3?ramp(t,.27,1.43):ramp(t,5.02,6.15)));
@@ -2819,7 +2819,7 @@ function createShaderProgram(gl, vertex, fragment) {
     if(!alloy)initAlloy();
     if(!spray)return;
     if(!wasVisible){
-      alloy.width=alloy.height=Math.min(920,Math.max(320,Math.round(bloom.clientWidth*Math.min(2,devicePixelRatio+ .4))));
+      alloy.width=alloy.height=Math.min(920,Math.max(320,Math.round(bloom.clientWidth*(wideStage?stageRatio:1)*Math.min(2,devicePixelRatio+ .4))));
       alloy.style.display='block';wasVisible=true;
     }
     const size=alloy.width,half=size*.5,r=rotation;
@@ -4781,7 +4781,7 @@ function createShaderProgram(gl, vertex, fragment) {
     let image, depth, side;
 
     function resize() {
-      const width = bloom.getBoundingClientRect().width;
+      const width = bloom.getBoundingClientRect().width*(wideStage?stageRatio:1);
       if (!width) return;
       const size=Math.min(480,Math.round(width*Math.min(2,Math.max(1.25,devicePixelRatio))));
       const bounds = getComputedStyle(surface);
@@ -5320,6 +5320,36 @@ function createShaderProgram(gl, vertex, fragment) {
     paint = software.render;
   }
 
+  // Center the expanded surface on the same resting anchor as the cropped canvas.
+  const stageRatio=1.68;
+  let wideStage=false;
+  function fitCloakStage(now){
+    const active=act?.name==='cloak'&&!hero&&!reduce.matches&&!nap&&!dj&&!outro;
+    if(active!==wideStage){
+      wideStage=active;
+      bloom.classList.toggle('cloaking',active);
+      if(canvas.hidden)software.resize();else resizeBuffer();
+      if(!active)bloom.style.removeProperty('--cloak-pan');
+    }
+    if(!active)return;
+    const side=bloom.clientWidth;
+    if(!side)return;
+    const t=(now-act.start)*.001;
+    const move=beat(t,0,.76,5.75,6.55);
+    const limit=Math.min(innerWidth,innerHeight)/(1.31*side);
+    const scale=Math.min(modelScale,limit);
+    const margin=side*scale*.64;
+    const homeX=innerWidth-side*.36,homeY=innerHeight-side*.1768;
+    const x=homeX+side*.5*faceState.offset[0];
+    const y=homeY-side*.5*faceState.offset[1];
+    const fit=(value,bound)=>Math.max(margin,Math.min(bound-margin,value));
+    const dx=x-homeX+move*(fit(x,innerWidth)-x);
+    const dy=y-homeY+move*(fit(y,innerHeight)-y);
+    bloom.style.setProperty('--cloak-pan','translate3d('+dx+'px,'+dy+'px,0)');
+    modelScale=(modelScale+move*(scale-modelScale))/stageRatio;
+    faceState.offset.fill(0);
+  }
+
   function draw(now) {
     frame = null;
     if (document.hidden) return;
@@ -5347,6 +5377,7 @@ function createShaderProgram(gl, vertex, fragment) {
     updateCoolant(paintDelta);
     updateWaves(now,paintDelta);
     updateVfx(now);
+    fitCloakStage(now);
     paint();
     renderAlloy(now,dt);
     paintedAt=now;
@@ -5357,7 +5388,7 @@ function createShaderProgram(gl, vertex, fragment) {
   function resizeBuffer() {
     // Keep the square projection, but allocate only the visible top-left
     // portion. This saves multisample memory without upscaling the silhouette.
-    const side = bloom.getBoundingClientRect().width;
+    const side = bloom.getBoundingClientRect().width*(wideStage?stageRatio:1);
     if (!side) return;
     const density=Math.min(3,Math.max(1.25,devicePixelRatio||1),1280/side);
     const size = Math.round(side*density);
