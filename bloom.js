@@ -5725,6 +5725,51 @@ function createShaderProgram(gl, vertex, fragment) {
     faceState.offset.fill(0);
   }
 
+  function keepMascotInFrame(){
+    if(hero || wideStage)return;
+    const box=bloom.getBoundingClientRect();
+    const size=box.width;
+    if(!size)return;
+    const viewport=window.visualViewport;
+    const viewportX=viewport?.offsetLeft??0;
+    const viewportY=viewport?.offsetTop??0;
+    const left=Math.max(0,viewportX-box.left);
+    const top=Math.max(0,viewportY-box.top);
+    const right=Math.min(size,viewportX+(viewport?.width??innerWidth)-box.left);
+    const bottom=Math.min(size,viewportY+(viewport?.height??innerHeight)-box.top);
+    const margin=6;
+    if(right-left<=2*margin || bottom-top<=2*margin)return;
+    const r=rotation;
+    let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+    const include=(x,y,z)=>{
+      const depth=r[2]*x+r[5]*y+r[8]*z;
+      const scale=size*.5*modelScale/(1-depth/cameraDistance);
+      const px=(r[0]*x+r[3]*y+r[6]*z)*scale;
+      const py=-(r[1]*x+r[4]*y+r[7]*z)*scale;
+      minX=Math.min(minX,px);maxX=Math.max(maxX,px);
+      minY=Math.min(minY,py);maxY=Math.max(maxY,py);
+    };
+    for(let i=0;i<8;i++){
+      const [x,y]=axes[i];
+      const tip=1.015+travel[i];
+      const palm=i===3?0:i===1?3:i===5?6:i===7?9:-1;
+      const dx=palm<0?0:palms[palm],dy=palm<0?0:palms[palm+1],dz=palm<0?0:palms[palm+2];
+      include(.66*x,.66*y,.25);
+      for(const across of [-.18,.18]){
+        for(const depth of [-.21,.21]){
+          include(tip*x-across*y+dx,tip*y+across*x+dy,depth+dz);
+          include(.59*x-across*y,.59*y+across*x,depth);
+        }
+      }
+    }
+    const fit=Math.min(1,(right-left-2*margin)/(maxX-minX),(bottom-top-2*margin)/(maxY-minY));
+    modelScale*=fit;
+    const centerX=Math.max(left+margin-minX*fit,Math.min(right-margin-maxX*fit,size*.5*(1+faceState.offset[0])));
+    const centerY=Math.max(top+margin-minY*fit,Math.min(bottom-margin-maxY*fit,size*.5*(1-faceState.offset[1])));
+    faceState.offset[0]=2*centerX/size-1;
+    faceState.offset[1]=1-2*centerY/size;
+  }
+
   function draw(now) {
     frame = null;
     if (document.hidden) return;
@@ -5755,6 +5800,7 @@ function createShaderProgram(gl, vertex, fragment) {
     updateWaves(now,paintDelta);
     updateVfx(now);
     fitCloakStage(now);
+    keepMascotInFrame();
     paint();
     renderAlloy(now,dt);
     updateMascotHitArea();

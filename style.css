@@ -193,9 +193,9 @@ section h2 {
   height: var(--size);
   position: fixed;
   right: 0;
-  bottom: env(safe-area-inset-bottom, 0px);
-  overflow: hidden;
-  contain: paint;
+  bottom: 0;
+  overflow: visible;
+  contain: none;
   cursor: grab;
   touch-action: none;
   -webkit-touch-callout: none;
@@ -490,7 +490,7 @@ h1,.email a,#sound {white-space:nowrap}
 .arriving .ink :is(strong,em){animation-name:spectral-ink;animation-delay:calc(var(--start,.9s) + .15s)}
 
 
-#bloom.cloaking {overflow:visible;contain:none;height:var(--size);bottom:env(safe-area-inset-bottom, 0px)}
+#bloom.cloaking {overflow:visible;contain:none;height:var(--size);bottom:0}
 #bloom.cloaking canvas, #bloom.cloaking #alloy {
   width:calc(var(--size) * 1.68);
   height:calc(var(--size) * 1.68);
@@ -503,7 +503,7 @@ h1,.email a,#sound {white-space:nowrap}
 /* Dock the full square surface above mobile browser chrome. */
 html:not(.opening) #bloom:not(.on-stage):not(.cloaking) {
   height:var(--size);
-  bottom:env(safe-area-inset-bottom, 0px);
+  bottom:0;
   overflow:visible;
   contain:none;
 }
