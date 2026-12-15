@@ -719,6 +719,18 @@ function createShaderProgram(gl, vertex, fragment) {
     surface.style.transform=u===1?'':'translate3d('+x+'px,'+y+'px,0) rotate('+bank+'rad) scale('+scale*(1+pull)+','+scale/(1+pull)+')';
   }
   let openingPrepared=false;
+  let cornerPerch=false;
+  window.addEventListener('openingend',()=>{
+    if(!cornerPerch)return;
+    window.setTimeout(()=>{
+      bloom.classList.add('leaving-perch');
+      window.setTimeout(()=>{
+        cornerPerch=false;
+        bloom.classList.remove('corner-perch','leaving-perch');
+        restart();
+      },720);
+    },3000);
+  },{once:true});
   window.addEventListener('ken-prepare',()=>{
     openingPrepared=true;
     activate();
@@ -727,7 +739,8 @@ function createShaderProgram(gl, vertex, fragment) {
   },{once:true});
   window.addEventListener('ken-start',event=>{
     if(reduce.matches || dj || held)return;
-    bloom.classList.add('on-stage');
+    cornerPerch=true;
+    bloom.classList.add('on-stage','corner-perch');
     if(!openingPrepared)pickOpening();
     openingPrepared=false;
     bootStart=event.detail;
@@ -5684,7 +5697,7 @@ function createShaderProgram(gl, vertex, fragment) {
   }
 
   function keepMascotInFrame(){
-    if(hero || wideStage)return;
+    if(hero || wideStage || cornerPerch)return;
     const box=bloom.getBoundingClientRect();
     const size=box.width;
     if(!size)return;
