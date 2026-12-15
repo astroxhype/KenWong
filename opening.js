@@ -208,6 +208,7 @@ window.kenFilaments = (() => {
     const promise = new Promise(resolve => { resolveRun = resolve; });
     const handle = {
       promise,
+      syncStart(time){startTime=time;},
       cancel() {
         if (finished) return;
         finished = true;
@@ -254,8 +255,8 @@ window.kenFilaments = (() => {
     await Promise.race([document.fonts.ready,new Promise(done=>setTimeout(done,450))]);
     await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
   }
-  root.classList.remove('opening');
-  if (reduced.matches || window.scrollY) {
+  if (reduced.matches || window.scrollY || document.hidden) {
+    root.classList.remove('opening');
     window.dispatchEvent(new Event('openingend'));
     return;
   }
@@ -270,14 +271,21 @@ window.kenFilaments = (() => {
       rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth;
   });
   labels.forEach(label => label.classList.add('ink'));
-  root.classList.add('arriving');
-
-  const start = performance.now();
-  window.dispatchEvent(new CustomEvent('ken-start',{detail:start}));
+  // Finish glyph readback and shader setup before starting the motion clock.
+  window.dispatchEvent(new Event('ken-prepare'));
+  let start = performance.now();
   const firstLetter = 2370;
   const initialWidth = innerWidth;
   const initialHeight = innerHeight;
   let run;
+  try { prepare(); } catch(error) {
+    console.warn('Using the text mask alone.',error);
+  }
+  start=performance.now();
+  run?.syncStart?.(start);
+  root.classList.remove('opening');
+  root.classList.add('arriving');
+  window.dispatchEvent(new CustomEvent('ken-start',{detail:start}));
   const timer = setTimeout(finish,3890);
   window.addEventListener('pointerdown',finish);
   window.addEventListener('keydown',finish);
@@ -313,7 +321,7 @@ window.kenFilaments = (() => {
   }
 
   function prepare() {
-    if (!root.classList.contains('arriving')) return;
+
     if (performance.now()-start > firstLetter) return;
     const origin = main.querySelector('header');
     const originRect = origin.getBoundingClientRect();
@@ -331,7 +339,4 @@ window.kenFilaments = (() => {
     });
   }
 
-  try { prepare(); } catch(error) {
-    console.warn('Using the text mask alone.',error);
-  }
 })();
