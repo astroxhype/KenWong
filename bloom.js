@@ -2395,6 +2395,49 @@ function createShaderProgram(gl, vertex, fragment) {
     c.restore();
   }
 
+  // Dance accents follow the same beat estimate and breakdowns as the rig.
+  function renderDanceAccent(size){
+    const c=spray,b=beats%8,energy=(.42+.43*(dj.energy??.6)+.15*(dj.burst||0))*(1-.78*(dj.hush||0));
+    const n=pacing.tier>=2?12:24;
+    c.save();
+    c.translate(size*.5*(1+faceState.offset[0]),size*.5*(1-faceState.offset[1]));
+    c.scale(size*.5*modelScale,size*.5*modelScale);
+    c.rotate(faceState.tilt[2]*.45);
+    if(openingID===11){
+      for(let j=0;j<2;j++){
+        const dir=j?1:-1;
+        c.save();c.rotate(dir*b*Math.PI*.75+j*Math.PI);
+        const r=.89+.13*bounce+.048*Math.cos(b*Math.PI);
+        c.strokeStyle=j?'#ffb363':'#63f6ff';
+        c.globalAlpha=.75*energy;c.lineWidth=.006+.009*bounce;
+        c.beginPath();c.arc(0,0,r,-.93,.02);c.stroke();
+        for(let k=0;k<n;k++){
+          const f=k/n,a=-f*1.69,rad=r+.048*Math.sin(12*f+b*Math.PI)*f;
+          const x=rad*Math.cos(a),y=rad*Math.sin(a),w=(.012+.047*(1-f)**3)*(.76+.57*bounce);
+          c.globalAlpha=(1-f)*energy;
+          c.drawImage(sprite,x-w,y-w,w*2,w*2);
+        }
+        c.restore();
+      }
+    }else{
+      const phase=b%1,sector=Math.floor(b);
+      c.rotate(sector*3*Math.PI/4);
+      for(let j=0;j<n;j++){
+        const seed=(j*.61803399)%1;
+        const f=phase-.14*seed;
+        if(f<=0||f>=.82)continue;
+        c.save();c.rotate((j%2)*Math.PI+(seed-.5)*1.46);
+        c.globalAlpha=energy*beat(f,0,.12,.24,.82);
+        c.fillStyle=j%3===0?'#fff1ce':'#ff1037';
+        const tip=.66+.31*f+.18*seed,w=.007+.024*(1-seed);
+        c.beginPath();c.moveTo(tip,0);c.lineTo(1.11,w);
+        c.lineTo(1.18,-w*.4);c.lineTo(tip+.12,-w);c.fill();
+        c.fillRect(tip+.08,w*2,.018,.013);c.restore();
+      }
+    }
+    c.restore();
+  }
+
   function renderAlloy(now,dt){
     const intro=!!hero,impact=(now-Math.max(lastTap,impactTime))*.001;
     const burst=impact>=0 && impact<1.03;
@@ -2410,6 +2453,7 @@ function createShaderProgram(gl, vertex, fragment) {
     const size=alloy.width,half=size*.5,r=rotation;
     alloy.style.transform=intro?(canvas.hidden?softwareCanvas:canvas).style.transform:'';
     spray.clearRect(0,0,size,size);
+    if(dj&&openingID>=11){renderDanceAccent(size);return;}
     if(soloActive()&&!intro&&!burst&&!dj){soloFX(size,now);return;}
     if(openingID>=11&&(intro||burst)&&!dj){
       renderSignature(size,intro?bootAge:.44+impact*1.95);
@@ -3113,7 +3157,7 @@ function createShaderProgram(gl, vertex, fragment) {
       float band = exp(-delta*delta);
       vec3 ink=mix(pigment,vec3(.08,1.,.44),glyph*step(2.5,expressionLED.x)*(1.-step(3.5,expressionLED.x)));
       core=mix(core,ink,glyph*.83);
-      if(showHousing && openingID>=11 && expressionLED.y<.01 && vfx.w<.01){
+      if((showHousing || throughLens) && openingID>=11 && expressionLED.y<.01){
         vec3 dye=openingID==11?vec3(.04,.94,1.):vec3(1.,.015,.083);
         float aura=exp(-max(0.,lens)*31.);
         metal*=1.-.87*aura*min(1.,energy);
@@ -3288,7 +3332,7 @@ function createShaderProgram(gl, vertex, fragment) {
       }
       // The ink and liquid coats replace studio reflections on the opaque shell.
       vec3 base=vec3(.054,.061,.08);
-      if(openingID<11 || material>1 || shadow>0. || drive.x>.001){
+      if(openingID<11 || material>1){
       float depth = smoothstep(.01,.34,local.z);
       // Reflect the studio ceiling, a narrow strip light and the floor.
       vec3 steel = vec3(.68,.75,.86);
@@ -3498,7 +3542,25 @@ function createShaderProgram(gl, vertex, fragment) {
           coat=mix(vec3(.019,.015,.028),vec3(.99,.96,.86)*(.86+.14*grain),paper*smoothstep(.19,.26,N.z));
           if(uv.x>0.)coat=mix(coat,vec3(1.,.018,.071),1.-smoothstep(.008,.02,abs(1.9*uv.x-uv.y-.36+.005*sin(65.*uv.y))));
         }
-        base=mix(coat,base,.055+.945*shadow);
+        // The visor casts a local shadow. It never selects the shell material.
+        if(vfx.w>0.){
+          float tempo=vfx.w-1.;
+          if(openingID==11){
+            float ring=length(uv)+.036*sin(13.*uv.x+9.*uv.y+tempo*3.14159);
+            float dist=fract(ring-.5*tempo+.5)-.5;
+            vec3 hue=mix(vec3(.02,.84,1.),vec3(1.,.54,.18),.5+.5*sin(3.14159*tempo+uv.x*3.));
+            coat+=hue*(bell(dist,.018)+.27*bell(dist,.079))*(.44+.32*rim);
+          }else{
+            float stroke=abs(uv.y-.54*uv.x*cos(1.570796*tempo)-1.84*(fract(tempo*.5)-.5));
+            float dots=sin(152.*uv.x)*sin(152.*uv.y);
+            float mask=1.-smoothstep(.033,.043,stroke);
+            mask+=.65*(1.-smoothstep(.05,.17,stroke))*smoothstep(.2,.56,dots);
+            coat=mix(coat,vec3(.98,.014,.072),min(1.,mask)*.91);
+          }
+        }
+        if(shadow>0. && local.z>.21)
+          coat*=1.-.46*shadow*exp(-max(0.,shieldOutline(uv))*29.);
+        base=mix(coat,base,.055);
       }
       base*=sleepShade;
       if(shellReveal<1.){
@@ -4636,7 +4698,24 @@ function createShaderProgram(gl, vertex, fragment) {
           cr=252*paper;cg=245*paper;cb=220*paper;
           if(x>0&&Math.abs(1.9*x-y-.36+.005*Math.sin(65*y))<.014){cr=255;cg=5;cb=18}
         }
-        const amount=.945*(1-shadeVisor);
+        if(vfx[3]>0){
+          const tempo=vfx[3]-1;
+          if(openingID===11){
+            const ring=Math.hypot(x,y)+.036*Math.sin(13*x+9*y+tempo*Math.PI)-.5*tempo;
+            const dist=ring-Math.round(ring),pulse=(bell(dist,.018)+.27*bell(dist,.079))*(.44+.32*rim);
+            const warm=.5+.5*Math.sin(Math.PI*tempo+x*3);
+            cr+=(5+250*warm)*pulse;cg+=(214-76*warm)*pulse;cb+=(255-209*warm)*pulse;
+          }else{
+            const stroke=Math.abs(y-.54*x*Math.cos(Math.PI*.5*tempo)-1.84*(tempo*.5%1-.5));
+            const mask=.91*Math.min(1,1-ramp(stroke,.033,.043)+.65*(1-ramp(stroke,.05,.17))*ramp(Math.sin(152*x)*Math.sin(152*y),.2,.56));
+            cr+=(250-cr)*mask;cg+=(4-cg)*mask;cb+=(18-cb)*mask;
+          }
+        }
+        const amount=.945;
+        if(front&&!part&&shadeAlpha>0){
+          const shade=1-.46*shadeAlpha*(1-ramp(shadeLift,0,.25))*bell(Math.max(0,Math.abs(y-.12)-.074),.058)*(1-ramp(Math.abs(x),.43,.54));
+          cr*=shade;cg*=shade;cb*=shade;
+        }
         redEdge+=amount*reveal*sleepShade*cr;greenEdge+=amount*reveal*sleepShade*cg;blueEdge+=amount*reveal*sleepShade*cb;
         steel*=1-amount;light*=1-amount;white*=1-amount;
       }
@@ -4691,7 +4770,7 @@ function createShaderProgram(gl, vertex, fragment) {
             return true;
           }
         }
-        if(!glasses&&openingID>=11&&expressionLED[1]<.01&&!dj){
+        if(openingID>=11&&expressionLED[1]<.01){
           const aura=Math.exp(-Math.max(0,dist)*31),fill=1-ramp(dist,0,.006);
           const glow=energy*(fill+.29*aura*(1-fill)),fade=(1-fill)*(1-.87*aura*Math.min(1,energy));
           redEdge=redEdge*fade+glow*(openingID===11?10:255);
@@ -4781,7 +4860,7 @@ function createShaderProgram(gl, vertex, fragment) {
     if (!reduce.matches && now > nextSweep && !act && doze<.1) triggerSweep(now);
     const sweep = (now-sweepAt)/1150;
     vfx[0] = reduce.matches || sweep > 1 ? -1 : sweep;
-    vfx[3]=dj?1:0; vfx[1] = reduce.matches?0:elapsed;
+    vfx[3]=dj&&!reduce.matches&&openingID>=11?1+beats%8:0; vfx[1] = reduce.matches?0:elapsed;
     vfx[2] = reduce.matches ? .5 : .46+.12*Math.sin(elapsed*1.7)+.95*Math.exp(-(now-flareAt)/420);
   }
   let paintedAt = 0;
