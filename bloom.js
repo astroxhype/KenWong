@@ -1194,7 +1194,7 @@ function createShaderProgram(gl, vertex, fragment) {
       for(let i=0;i<8;i++){
         const delay=Math.acos(axes[i][1])*.108;
         const pulse=lovePulse(t-delay);
-        const color=[1,.025+.29*pulse,.18+.32*pulse,.45+.55*pulse];
+        const color=[.48+.49*pulse,.11+.31*pulse,.115+.17*pulse,.16+.56*pulse];
         for(let c=0;c<4;c++){
           const k=i*4+c;
           lamps[k]+=(color[c]-lamps[k])*fade;
@@ -2132,18 +2132,24 @@ function createShaderProgram(gl, vertex, fragment) {
     }
     switch(name){
       case 'love': {
-        const red = beat(t,0,.27,3.94,duration);
-        const cutout = beat(t,.39,.64,3.67,4.06);
+        const warmth=beat(t,0,.42,3.89,duration);
+        const shy=beat(t,.38,1.06,1.85,2.62);
+        const peek=beat(t,1.63,1.89,2.52,2.98);
         const pulse=lovePulse(t);
-        p[2]+=.12*red*sin(1.8*t);
-        o[1]+=.046*pulse+.034*red;
-        for(let i=0;i<8;i++)r[i]=.85*lovePulse(t-.08*Math.abs(i-2));
+        p[0]+=.22*side*beat(t,.54,1.19,2.12,2.86);
+        p[1]+=.15*shy-.04*pulse;
+        p[2]+=.12*side*beat(t,.7,1.43,2.46,3.35);
+        o[1]+=.013*pulse-.032*shy;
+        for(let i=0;i<8;i++)r[i]=.31*lovePulse(t-.07*Math.abs(i-2));
         expressionLED[0]=6;
-        expressionLED[1]=red;
-        expressionLED[3]=cutout;
-        look(0,0,red);
-        l[0]+=(1-l[0])*red;
-        l[1]+=(1-l[1])*red;
+        expressionLED[1]=warmth;
+        expressionLED[3]=beat(t,.25,.52,.89,1.26);
+        look(side*(.72*shy-.63*peek),-.46*shy+.19*peek,warmth);
+        for(let j=0;j<2;j++){
+          const blink=beat(t,.98+j*.035,1.12+j*.035,1.18,1.48);
+          const relaxed=.87-.32*shy+.23*peek*(j===0?1:0)-.2*beat(t,2.7,3,3.27,3.72);
+          l[j]+=(relaxed*(1-blink)-l[j])*warmth;
+        }
         break;
       }
       case 'happy':
@@ -3865,7 +3871,7 @@ function createShaderProgram(gl, vertex, fragment) {
     }
 
     float heartCutout(vec2 slot,float timing,float blur){
-      vec2 p=(slot-vec2(0.,.002))/vec2(.040,.024);
+      vec2 p=(slot-vec2(0.,.002))/vec2(.032,.018);
       float q=dot(p,p)-1.;
       float f=q*q*q-p.x*p.x*p.y*p.y*p.y;
       vec2 gradient=6.*p*q*q-vec2(2.*p.x*p.y*p.y*p.y,3.*p.x*p.x*p.y*p.y);
@@ -3879,6 +3885,7 @@ function createShaderProgram(gl, vertex, fragment) {
       float open = p.x < 0. ? lids.x : lids.y;
       vec2 q = vec2(abs(p.x)-.173,p.y-.112);
       q.y -= q.x*(.19+.14*charge);
+      if(expressionLED.x==6.)q.y+=q.x*(.25+.14*charge)*expressionLED.y;
       if(expressionLED.x==5.)q.y+=q.x*(.19+.14*charge)*expressionLED.z;
       q.y-=max(0.,-expressionLED.z)*(.16*q.x-.008);
       q.x -= .32*q.y;
@@ -3938,8 +3945,8 @@ function createShaderProgram(gl, vertex, fragment) {
       if(love){
         float fill=1.-smoothstep(-pixel,pixel,lens);
         float hole=heartCutout(slot,expressionLED.w,max(pixel,.001));
-        vec3 red=vec3(.94,.18,.32);
-        metal=mix(metal,vec3(.028,.008,.015)+red*(1.-hole),fill*glyph);
+        vec3 red=vec3(1.,.52,.34)+vec3(0.,.19,.14)*band;
+        metal=mix(metal,vec3(.028,.008,.015)+red*(1.-.52*hole),fill*glyph);
       }
       return metal;
     }
@@ -5520,6 +5527,7 @@ function createShaderProgram(gl, vertex, fragment) {
         const left = x < 0;
         let u = Math.abs(x-gx*(glasses ? .019 : .039))-.173;
         let v = y-gy*(glasses ? .024 : .037)-.112-u*(.19+.14*faceState.charge);
+        if(expressionLED[0]===6)v+=u*(.25+.14*faceState.charge)*expressionLED[1];
         if(expressionLED[0]===5)v+=u*(.19+.14*faceState.charge)*expressionLED[2];
         v-=Math.max(0,-expressionLED[2])*(.16*u-.008);
         u -= .32*v;
@@ -5572,7 +5580,7 @@ function createShaderProgram(gl, vertex, fragment) {
           }
         }
         if(!glasses && expressionLED[0]===6){
-          const x=pupilX/.040,y=(pupilY-.002)/.024;
+          const x=pupilX/.032,y=(pupilY-.002)/.018;
           const q=x*x+y*y-1;
           const f=q*q*q-x*x*y*y*y;
           const dx=6*x*q*q-2*x*y*y*y,dy=6*y*q*q-3*x*x*y*y;
@@ -5580,10 +5588,12 @@ function createShaderProgram(gl, vertex, fragment) {
           const timing=expressionLED[3],grow=-.020*(1-timing);
           const hole=timing*(1-ramp(distance,grow-.001,grow+.001));
           const fill=1-ramp(dist,-.0006,.002);
-          const amount=fill*expressionLED[1];
-          redEdge=redEdge*(1-amount)+(7+240*(1-hole))*amount;
-          greenEdge=greenEdge*(1-amount)+(2+45*(1-hole))*amount;
-          blueEdge=blueEdge*(1-amount)+(4+82*(1-hole))*amount;
+          const amount=fill*expressionLED[1]*(1-.52*hole);
+          const glint=Math.exp(-Math.pow((pupilX-.012)/.042,2));
+          redEdge+=255*amount;
+          greenEdge+=(133+49*glint)*amount;
+          blueEdge+=(87+36*glint)*amount;
+          light+=energy*fill*(1-expressionLED[1]);
         }else if(openingID>=11&&expressionLED[1]<.01){
           const aura=Math.exp(-Math.max(0,dist)*31),fill=1-ramp(dist,0,.006);
           const glow=energy*(fill+.29*aura*(1-fill)),fade=(1-fill)*(1-.87*aura*Math.min(1,energy));
@@ -5683,75 +5693,6 @@ function createShaderProgram(gl, vertex, fragment) {
   function lovePulse(t){
     const phase=t%1.37;
     return beat(phase,.12,.27,.29,.52)*.56+beat(phase,.43,.61,.65,1.14);
-  }
-
-  // Two moving tips trace the heart from the notch to the point.
-  let loveLayer;
-  function drawLove(now){
-    if(act?.name!=='love'){
-      if(loveLayer) loveLayer.hidden=true;
-      return;
-    }
-    if(!loveLayer){
-      loveLayer=document.createElement('canvas');
-      loveLayer.setAttribute('aria-hidden','true');
-      loveLayer.style.cssText='position:fixed;pointer-events:none;z-index:8';
-      document.body.append(loveLayer);
-    }
-    const t=(now-act.start)/1000;
-    const box=bloom.getBoundingClientRect();
-    const size=box.width*1.58;
-    const pixels=Math.min(1500,Math.round(size*Math.min(2,devicePixelRatio)));
-    if(loveLayer.width!==pixels)loveLayer.width=loveLayer.height=pixels;
-    loveLayer.hidden=false;
-    const style=loveLayer.style;
-    style.width=style.height=size+'px';
-    style.left=box.left-.29*box.width+'px';
-    style.top=box.top-.38*box.width+'px';
-    const ctx=loveLayer.getContext('2d');
-    if(!ctx)return;
-    ctx.setTransform(1,0,0,1,0,0);
-    ctx.clearRect(0,0,pixels,pixels);
-    ctx.setTransform(pixels/158,0,0,pixels/158,pixels*.5,pixels*.5);
-    ctx.globalCompositeOperation='lighter';
-    const fade=beat(t,.28,.72,3.39,4.32);
-    const pulse=lovePulse(t);
-    const scale=3.29+.16*pulse;
-    const progress=ramp(t,.31,1.86);
-    const tail=ramp(t,2.64,4.16);
-    for(const side of [-1,1]){
-      const path=new Path2D();
-      for(let i=0;i<=90;i++){
-        const a=Math.PI*(tail+(progress-tail)*i/90);
-        const x=side*16*Math.sin(a)**3*scale;
-        const y=-(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))*scale;
-        if(i===0)path.moveTo(x,y);else path.lineTo(x,y);
-        if(i===90 && progress<1){
-          ctx.fillStyle='#fff0ec';
-          ctx.globalAlpha=fade;
-          ctx.beginPath();ctx.arc(x,y,.82,0,Math.PI*2);ctx.fill();
-        }
-      }
-      for(const [width,alpha,color] of [[3,.08,'#ff1553'],[1.3,.27,'#ff2267'],[.34,.83,'#ff90ad']]){
-        ctx.lineWidth=width;
-        ctx.strokeStyle=color;
-        ctx.globalAlpha=fade*alpha*(.74+.26*pulse);
-        ctx.stroke(path);
-      }
-      for(let i=0;i<28;i++){
-        const age=t-.52-i*.075;
-        if(age<0||age>1.86)continue;
-        const a=i*2.4;
-        const x=side*(34+18*Math.sin(a)+age*8);
-        const y=19+20*Math.cos(a)-age*(30+9*Math.sin(a));
-        const radius=(.68+.42*Math.cos(a))*beat(age,0,.28,.83,1.86);
-        ctx.globalAlpha=fade;
-        ctx.fillStyle=i%3?'#ff638b':'#ffe4d8';
-        ctx.beginPath();
-        ctx.moveTo(x-radius,y);ctx.lineTo(x,y-radius*1.8);
-        ctx.lineTo(x+radius,y);ctx.lineTo(x,y+radius*1.8);ctx.fill();
-      }
-    }
   }
 
   function updateVfx(now) {
@@ -5875,7 +5816,6 @@ function createShaderProgram(gl, vertex, fragment) {
     fitCloakStage(now);
     paint();
     renderAlloy(now,dt);
-    drawLove(now);
     updateMascotHitArea();
     paintedAt=now;
     pacing.cost+=(performance.now()-started-pacing.cost)*.12;
