@@ -532,25 +532,3 @@ main :is(a,button) {position:relative;z-index:5}
 }
 .mascot-hit-area path {fill:transparent;stroke:none;opacity:0;pointer-events:fill;cursor:grab}
 #bloom.carrying .mascot-hit-area path {cursor:grabbing}
-
-@media (prefers-reduced-motion:no-preference) {
-  .arriving .name.ink, .arriving .intro p.ink {
-    background:linear-gradient(110deg,currentColor 39%,var(--entry-a) 46%,var(--entry-eye) 49%,var(--entry-b) 52%,currentColor 59%);
-    background-size:300% 100%;
-    background-clip:text;
-    -webkit-background-clip:text;
-    -webkit-text-fill-color:transparent;
-    animation:develop var(--sweep,.9s) linear var(--start,2.37s) backwards,
-      intro-polish var(--sweep,.9s) cubic-bezier(.2,.7,.24,1) var(--start,2.37s) both;
-  }
-  .arriving .signature {animation:signature-settle .85s 2.96s ease-out both}
-}
-@keyframes intro-polish {
-  from {background-position:100% 50%;translate:0 5px}
-  to {background-position:0% 50%;translate:0 0}
-}
-@keyframes signature-settle {
-  from {color:var(--entry-a)}
-  55% {color:var(--entry-eye)}
-  to {color:var(--ink);filter:none}
-}
