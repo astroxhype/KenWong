@@ -740,7 +740,20 @@ function createShaderProgram(gl, vertex, fragment) {
       }
     }
   }
+  // Damped pitch impulse as the joints engage, then a softer landing.
+  function introImpulse(time){
+    if(time<=0 || time>=.46)return 0;
+    return Math.sin(26*time)*Math.exp(-9*time)*(1-ramp(time,.30,.46));
+  }
   function startupPose(){
+    applyStartupPose();
+    if(!hero)return;
+    const kick=introImpulse(bootAge-1.49);
+    const landing=introImpulse(bootAge-2.54);
+    faceState.tilt[1]+=.105*kick-.082*landing;
+    faceState.offset[1]-=.052*landing;
+  }
+  function applyStartupPose(){
     if(bootAge>=3) return;
     const t=bootAge,release=ramp(t,1.94,2.94);
     const lean=beat(t,1.9,2.33,2.38,2.89);
@@ -893,7 +906,8 @@ function createShaderProgram(gl, vertex, fragment) {
         setLamp(i,rgb,i===8?1:1+.37*bell(bootAge-ignition-.23,.09),1,fade);
       }
       const sleep=1-doze*(i===8 ? .7 : .87);
-      const strength=enable*sleep*(.95+.14*pulse);
+      const wave=hero && i<8 ? bell(bootAge-2.58-.114*(1+axes[i][1]),.066) : 0;
+      const strength=enable*sleep*(.95+.14*pulse+.65*wave);
       for(let c=0;c<3;c++){
         if(tone) lamps[k+c]+=(tone[c]-lamps[k+c])*amount;
         lamps[k+c]*=strength;
@@ -1222,11 +1236,15 @@ function createShaderProgram(gl, vertex, fragment) {
       if (mode==='Pursuit') idle = .077*lamps[slot+3]**2;
       if (mode==='Reactor') idle = .1*beat(drive[1],.45,.93,1.15,1.55);
       if(act) idle=Math.max(idle,.167*reactionArms[i]);
-      // All eight slides hit their stops together before the glide.
+      // The lower joints take the landing first.
       const stretch=beat(bootAge,1.16,1.49,1.98,2.72);
       let slide=.085*stretch;
       if(hero&&openingID===11)slide=.15*beat(bootAge-.085*(i%4),.45,1.08,1.23,1.61)+.096*beat(bootAge,1.91,2.1,2.13,2.48);
       if(hero&&openingID===12)slide=.17*beat(bootAge-.11*(i%4),.74,.84,1.05,1.22)+.16*beat(bootAge,1.58,1.66,1.88,2.24);
+      if(hero){
+        const age=bootAge-2.38-.114*(1+y);
+        slide=Math.min(.17,slide+.104*beat(age,0,.12,.15,.24));
+      }
       const target = hero ? slide : Math.min(.17,.169*napArms[i]+.165*stretch+(1-doze)*((dj || outro ? .168*armDance[i] : idle)+load)+.155*hold+.132*tap+.16*recoil+armBoost(i,now));
       let v = speeds[i], p = travel[i];
       let sleeve = collars[i*2], speed = collarVelocity[i];
@@ -3735,6 +3753,7 @@ function createShaderProgram(gl, vertex, fragment) {
     uniform vec2 hud;
     uniform vec4 vfx,studio,optics,storm,eclipse;
     uniform vec2 cloakState;
+    uniform float introTime;
 
     // Sample the field in object coordinates so each joint carries its own highlight.
     vec4 opticalSkin(vec3 surfaceColor, vec3 normal, vec3 point, float amount, float time) {
@@ -4320,6 +4339,15 @@ function createShaderProgram(gl, vertex, fragment) {
           edgeA*bell(gap-.061,.014)*(.34+rim)+
           edgeB*bell(gap+.086,.023)*(.31+rim);
       }
+      // A narrow strip light bends around the curved shell and splits at bevels.
+      if(introTime>1.46 && introTime<2.46){
+        float sweep=smoothstep(1.46,2.46,introTime);
+        float line=local.x+.38*local.y+.25*N.x-.12*N.y+1.62-3.24*sweep;
+        float grazing=1.-clamp(N.z,0.,1.);
+        vec3 tint=mix(edgeA,edgeB,smoothstep(-.16,.16,line));
+        float reflection=.63*bell(line,.024)+.24*bell(line,.11)+.32*bell(line+.086,.012);
+        base+=(tint+.15)*reflection*(.32+grazing)*shellReveal;
+      }
       if (local.z > .21) {
 
         vec3 eyes = lenses(base,local.xy-gaze*vec2(.039,.037),pixel,true,false);
@@ -4756,7 +4784,7 @@ function createShaderProgram(gl, vertex, fragment) {
     locations.palms = gl.getUniformLocation(program,'palms[0]');
     locations.expressionLED = gl.getUniformLocation(program,'expressionLED');
     locations.sleepShade=gl.getUniformLocation(program,'sleepShade');
-    for(const key of ['openingID','edgeA','edgeB'])locations[key]=gl.getUniformLocation(program,key);
+    for(const key of ['openingID','edgeA','edgeB','introTime'])locations[key]=gl.getUniformLocation(program,key);
     locations.shellReveal=gl.getUniformLocation(program,'shellReveal');
     locations.cameraDepth=gl.getUniformLocation(program,'cameraDepth');
     locations.projectionScale=gl.getUniformLocation(program,'projectionScale');
@@ -5057,7 +5085,8 @@ function createShaderProgram(gl, vertex, fragment) {
       gl.uniform1f(u.sleepShade,sleepShade);
       gl.uniform1f(u.shellReveal,shellReveal);
       gl.uniform1i(u.openingID,openingID);
-      if(shellReveal<1){
+      gl.uniform1f(u.introTime,hero?bootAge:0);
+      if(hero || shellReveal<1){
         gl.uniform3fv(u.edgeA,openingColors,0,3);gl.uniform3fv(u.edgeB,openingColors,3,3);
       }
       gl.uniform4fv(u.tankState,tankState);
@@ -5528,6 +5557,15 @@ function createShaderProgram(gl, vertex, fragment) {
         if (glasses && Math.abs(dist-.035)<.004) light += faceState.hud[1];
       }
 
+      if(hero && bootAge>1.46 && bootAge<2.46 && !glasses){
+        const line=x+.38*y+.25*nx-.12*ny+1.62-3.24*ramp(bootAge,1.46,2.46);
+        const shine=255*shellReveal*(.32+1-Math.max(0,Math.min(1,nz)))*
+          (.63*bell(line,.024)+.24*bell(line,.11)+.32*bell(line+.086,.012));
+        const mix=ramp(line,-.16,.16);
+        redEdge+=shine*(.15+openingColors[0]*(1-mix)+openingColors[3]*mix);
+        greenEdge+=shine*(.15+openingColors[1]*(1-mix)+openingColors[4]*mix);
+        blueEdge+=shine*(.15+openingColors[2]*(1-mix)+openingColors[5]*mix);
+      }
       const outer = (1-inner)*255*light;
       const core = inner*255*light;
       pixels[index] = redEdge+steel*.86+lamps[lamp]*outer+center[0]*core+white;
