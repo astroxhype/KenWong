@@ -1638,7 +1638,21 @@ function createShaderProgram(gl, vertex, fragment) {
       queueMicrotask(()=>{if(!held || !dragged)react('heat',performance.now());});
     }
   });
-  let searchLayer=null;
+  let searchLayer=null,headlightLayer=null;
+  function projectHeadlight(side,rect){
+    const [gx,gy]=faceState.gaze;
+    const slope=.19+.14*faceState.charge;
+    function projectSlot(u){
+      const x=u+side*.029*gx+.32*.016*gy;
+      const point=[];
+      projectMascotPoint(point,side*(.173+x)+.039*gx,.112+.053*gy+slope*x,visorDepth,rect,rect.width);
+      return point;
+    }
+    const width=.078*(1-.22*faceState.focus);
+    const a=projectSlot(-width),b=projectSlot(width);
+    return {center:projectSlot(0),angle:Math.atan2(b[1]-a[1],b[0]-a[0]),
+      span:Math.hypot(b[0]-a[0],b[1]-a[1]),open:faceState.lids[side<0?0:1]};
+  }
   let nextSearch=false;
   try{nextSearch=localStorage.getItem('ken-blackout')==='search'}catch{}
   function searchPose(t){
@@ -1663,6 +1677,8 @@ function createShaderProgram(gl, vertex, fragment) {
   }
   function clearSearch(){
     if(!searchLayer)return;
+    headlightLayer?.remove();
+    headlightLayer=null;
     searchLayer.remove();
     searchLayer=null;
     bloom.style.removeProperty('filter');
@@ -1676,9 +1692,11 @@ function createShaderProgram(gl, vertex, fragment) {
       searchLayer=document.createElement('canvas');
       searchLayer.setAttribute('aria-hidden','true');
       searchLayer.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5';
-      document.body.append(searchLayer);
+      headlightLayer=searchLayer.cloneNode(false);
+      headlightLayer.style.zIndex='8';
+      document.body.append(searchLayer,headlightLayer);
     }
-    const c=searchLayer.getContext('2d');
+    let c=searchLayer.getContext('2d');
     if(!c)return clearSearch();
     const w=innerWidth,h=innerHeight;
     const density=Math.min(1.4,devicePixelRatio,1100/Math.max(w,h));
@@ -1686,6 +1704,8 @@ function createShaderProgram(gl, vertex, fragment) {
     if(searchLayer.width!==width||searchLayer.height!==height){
       searchLayer.width=width;
       searchLayer.height=height;
+      headlightLayer.width=width;
+      headlightLayer.height=height;
     }
     c.setTransform(width/w,0,0,height/h,0,0);
     c.clearRect(0,0,w,h);
@@ -1695,14 +1715,18 @@ function createShaderProgram(gl, vertex, fragment) {
     bloom.style.filter='brightness('+(1-.73*low+.26*beam)+')';
     c.fillStyle='rgba(0,0,0,'+dark+')';
     c.fillRect(0,0,w,h);
-    if(!beam)return;
+    const front=headlightLayer.getContext('2d');
+    if(!front)return clearSearch();
+    front.setTransform(width/w,0,0,height/h,0,0);
+    front.clearRect(0,0,w,h);
+    const ignition=beat(t,1.02,1.28,5.63,6.16);
+    if(!ignition)return;
     const surface=canvas.hidden?softwareCanvas:canvas;
     const rect=surface.getBoundingClientRect();
     const eyes=[];
     const radius=Math.min(w*.29,155);
     for(const side of [-1,1]){
-      const eye=[0,0];
-      projectMascotPoint(eye,side*.173+.039*faceState.gaze[0],.112+.037*faceState.gaze[1],faceAnchorZ,rect,rect.width);
+      const eye=projectHeadlight(side,rect);
       const tx=w*act.target[0]+side*radius*.34;
       const ty=h*act.target[1];
       const hole=c.createRadialGradient(tx,ty,0,tx,ty,radius);
@@ -1717,7 +1741,8 @@ function createShaderProgram(gl, vertex, fragment) {
       c.restore();
       eyes.push([eye,tx,ty]);
     }
-    for(const [[x,y],tx,ty] of eyes){
+    c=front;
+    for(const [{center:[x,y],span,angle,open},tx,ty] of eyes){
       const length=Math.hypot(tx-x,ty-y);
       c.save();
       c.translate(x,y);
@@ -1725,13 +1750,20 @@ function createShaderProgram(gl, vertex, fragment) {
       c.globalCompositeOperation='lighter';
       c.globalAlpha=beam;
       const haze=c.createLinearGradient(0,0,length,0);
-      haze.addColorStop(0,'#c4ecff17');
+      haze.addColorStop(0,'#d8f8ff32');
       haze.addColorStop(.65,'#89bdff05');
       haze.addColorStop(1,'#87baff00');
       c.fillStyle=haze;
       for(let layer=1;layer<=6;layer++){
         const spread=radius*layer/6;
-        c.beginPath();c.moveTo(0,0);c.lineTo(length,spread);c.lineTo(length,-spread);c.fill();
+        const aperture=span*.055*layer*open;
+        c.beginPath();
+        c.moveTo(0,-aperture);
+        c.lineTo(length,-spread);
+        c.lineTo(length,spread);
+        c.lineTo(0,aperture);
+        c.closePath();
+        c.fill();
       }
       c.fillStyle='#d0efff';
       for(let i=1;i<=48;i++){
@@ -1739,6 +1771,25 @@ function createShaderProgram(gl, vertex, fragment) {
         const v=Math.sin(i*77.3+t*.46);
         c.globalAlpha=beam*.45*Math.sin(u*Math.PI)*(1-Math.abs(v));
         c.fillRect(length*u,radius*u*v,1.35,1.35);
+      }
+      c.restore();
+      // Light the physical strip before opening its beam.
+      c.save();
+      c.translate(x,y);
+      c.rotate(angle);
+      c.globalCompositeOperation='lighter';
+      c.globalAlpha=ignition*Math.min(1,open*3);
+      c.lineCap='round';
+      const half=span*.38;
+      for(const [width,color] of [[.66,'#459aff33'],[.39,'#80deff90'],[.24,'#f6ffff']]){
+        c.strokeStyle=color;
+        c.lineWidth=Math.max(.2,span*width*open);
+        c.shadowColor='#76cbff';
+        c.shadowBlur=span*.45;
+        c.beginPath();
+        c.moveTo(-half,0);
+        c.lineTo(half,0);
+        c.stroke();
       }
       c.restore();
     }
@@ -2842,6 +2893,7 @@ function createShaderProgram(gl, vertex, fragment) {
     return low;
   }
 
+  const visorDepth=frontSurfaceZ(.173,.112);
   const faceAnchorZ = frontSurfaceZ(0,.13)+.042+.012;
   // Sample just half a petal, above the equator. Reflection across both
   // planes and eight rotations supply the rest, including the smooth normals.
