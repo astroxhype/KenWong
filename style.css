@@ -578,3 +578,7 @@ main :is(a,button) {position:relative;z-index:5}
   html:not(.arriving) .stack[open] dl div:nth-child(2){animation-delay:.07s}
   html:not(.arriving) .stack[open] dl div:nth-child(3){animation-delay:.14s}
 }
+
+/* Keep the entire disclosure hidden until the intro assigns its reveal mask. */
+.opening .stack,
+.arriving .stack summary:not(.ink) {visibility:hidden}
