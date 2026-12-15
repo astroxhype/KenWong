@@ -417,7 +417,7 @@ function createShaderProgram(gl, vertex, fragment) {
     syncTrack();
     lightingTime = 0;
     bloom.setAttribute('aria-label',dj ? 'DJ mode. Tap to stop.' :
-      modes[previous.modeIndex].name+' lighting. Tap to change RGB mode, hold to open the chrome tips, or drag to rotate.');
+      modes[previous.modeIndex].name+' lighting. Tap to change RGB mode, hold to open the chrome tips, or drag to move, Shift-drag to rotate.');
     noteInput(now);
     triggerSweep(now);
     restart();
@@ -485,6 +485,59 @@ function createShaderProgram(gl, vertex, fragment) {
   let expressionSide = 0;
   let nextExpressionAt = 3.6+Math.random()*2.8;
   let lastInput = performance.now();
+  let readingUntil=Infinity;
+  window.addEventListener('openingend',()=>{
+    readingUntil=performance.now()+(scenes.includes(cue)?0:15000);
+  },{once:true});
+  const grip={x:0,y:0,localX:0,localY:0,pressure:0,depth:0,speed:0,
+    swing:0,angularSpeed:0,rotate:false,dropped:-Infinity};
+  function updateGrip(now,dt){
+    const carrying=held&&dragged&&!grip.rotate;
+    const target=held&&!reduce.matches?grip.pressure:0;
+    const steps=Math.ceil(Math.min(dt,80)/6);
+    const h=steps?Math.min(dt,80)/steps/1000:0;
+    for(let i=0;i<steps;i++){
+      grip.speed+=((target-grip.depth)*980-41*grip.speed)*h;
+      grip.depth+=grip.speed*h;
+      const torque=carrying?-.21*grip.localX-.18*Math.tanh((grip.x-roamX)/34):0;
+      grip.angularSpeed+=((torque-grip.swing)*143-13*grip.angularSpeed)*h;
+      grip.swing+=grip.angularSpeed*h;
+      if(carrying){
+        const follow=reduce.matches?1:1-Math.exp(-h*39);
+        roamX+=(grip.x-roamX)*follow;
+        roamY+=(grip.y-roamY)*follow;
+      }
+    }
+    if(reduce.matches){grip.depth=grip.speed=grip.swing=grip.angularSpeed=0}
+    if(grip.depth<.001&&target===0&&Math.abs(grip.speed)<.01)grip.depth=grip.speed=0;
+    if(grip.depth>0||grip.visible){
+      bloom.style.setProperty('--pressure',String(Math.max(0,grip.depth)));
+      grip.visible=grip.depth>0;
+    }
+    bloom.classList.toggle('carrying',carrying);
+  }
+
+  function protest(now){
+    if(reduce.matches||dj||hero||outro||nap||act)return;
+    const age=(now-grip.dropped)/1000;
+    const lifted=held&&dragged&&!grip.rotate;
+    const objection=lifted?ramp(now-gripAt,45,230):beat(age,-.1,0,.58,1.27);
+    if(!objection&&Math.abs(grip.swing)<.001)return;
+    const f=faceState;
+    f.tilt[2]+=grip.swing;
+    if(!objection)return;
+    const side=grip.localX>0?1:-1;
+    const wobble=lifted?Math.sin((now-gripAt)*.014):Math.sin(age*18)*Math.exp(-age*3);
+    f.tilt[0]+=.23*wobble*objection;
+    f.tilt[1]-=.13*objection;
+    f.gaze[0]+=(side*.88-f.gaze[0])*objection;
+    f.gaze[1]+=(.42-f.gaze[1])*objection;
+    f.lids[0]*=1-objection*(side>0?.64:.39);
+    f.lids[1]*=1-objection*(side>0?.39:.64);
+    for(let i=0;i<8;i++){
+      reactionArms[i]=objection*(.48+.42*Math.sin(now*.013+i*Math.PI*.75));
+    }
+  }
   let lastPointerX = 0;
   let lastPointerY = 0;
   let lastPointerTime = -Infinity;
@@ -763,7 +816,7 @@ function createShaderProgram(gl, vertex, fragment) {
     const root=document.documentElement;
     for(const [key,i] of [['--entry-eye',1],['--entry-a',2],['--entry-b',3],['--accent',2]])
       setStyle(root,key,'rgb('+style[i].join(',')+')');
-    bloom.setAttribute('aria-label',style[0]+' lighting. Tap to change RGB mode, hold to extend or drag to rotate.');
+    bloom.setAttribute('aria-label',style[0]+' lighting. Tap to change RGB mode, hold to extend or drag to move, Shift-drag to rotate.');
     for(let c=0;c<6;c++)openingColors[c]=style[2+Math.floor(c/3)][c%3]/255;
   }
   function openingGap(x,y,nx){
@@ -922,7 +975,7 @@ function createShaderProgram(gl, vertex, fragment) {
   function studioFrame(mode,now,dt){
     if(lastMode!==modeIndex){
       lastMode=modeIndex;sceneStart=now;
-      if(!dj&&!outro)bloom.setAttribute('aria-label',mode.name+' lighting. Tap to cycle, hold to extend, or drag to rotate.');
+      if(!dj&&!outro)bloom.setAttribute('aria-label',mode.name+' lighting. Tap to cycle, hold to extend, or drag to move, Shift-drag to rotate.');
     }
     const still=reduce.matches,t=still?0:(now-sceneStart)*.001;
     const awake=hero||dj||outro?0:1-doze;
@@ -1691,7 +1744,7 @@ function createShaderProgram(gl, vertex, fragment) {
     lastKnock=twice?-Infinity:now;knockX=e.clientX;knockY=e.clientY;
     if(twice && !reduce.matches) {
       modeIndex=beforeKnock;
-      bloom.setAttribute('aria-label',modes[modeIndex].name+' lighting. Tap to change RGB mode, hold to open the chrome tips, or drag to rotate.');
+      bloom.setAttribute('aria-label',modes[modeIndex].name+' lighting. Tap to change RGB mode, hold to open the chrome tips, or drag to move, Shift-drag to rotate.');
       react('knock',now);
     } else beforeKnock=modeIndex;
     return twice && !reduce.matches;
@@ -2134,16 +2187,16 @@ function createShaderProgram(gl, vertex, fragment) {
       roamVelocity=roamVelocityY=0;
       roamArrival=false;
       nextRoam=now+850;
-      if(reduce.matches||hero)roamX=roamY=0;
+      if(hero)roamX=roamY=0;
       return;
     }
-    if(act||previewCue){
+    if(act||previewCue||now<readingUntil){
       if(roamDuration)nextRoam=now+1000;
       roamDuration=0;
       roamVelocity=roamVelocityY=0;
       return;
     }
-    const quiet=now-lastInput;
+    const quiet=now-Math.max(lastInput,readingUntil);
     const energy=1-ramp(quiet,3800,7800);
     const curiosity=.35+.5*(1-ramp(now-lastPointerTime,250,1800));
     if(!roamDuration){
@@ -2187,7 +2240,7 @@ function createShaderProgram(gl, vertex, fragment) {
   function noteInput(now) {
     idleDone=false;
     beginWake(now);
-    if (!reduce.matches && now-lastInput >= 9000) {
+    if (!reduce.matches && now-Math.max(lastInput,readingUntil) >= 9000) {
 
       wakeAt = now;
       pointer.time = now;
@@ -2242,7 +2295,7 @@ function createShaderProgram(gl, vertex, fragment) {
     updateShades(now,still);
     shadeLift += seatSpring.lift;
     shadeRoll += seatSpring.roll;
-    const idle = still || dj ? 0 : Math.max(0,now-lastInput);
+    const idle = still || dj ? 0 : Math.max(0,now-Math.max(lastInput,readingUntil));
     planAct(now,idle);
     sleepPlan(now,idle);
     const asleep = !!nap && act?.name!=='nightmare';
@@ -2460,6 +2513,7 @@ function createShaderProgram(gl, vertex, fragment) {
     faceState.hud[0] = shadeHudX;
     faceState.hud[1] = shadeHudY;
     gesturePose(now,dt);
+    protest(now);
     updateRotation();
     catchPoint();
     drawWake(now);
@@ -3441,6 +3495,7 @@ function createShaderProgram(gl, vertex, fragment) {
     in float part;
     uniform vec4 actuators[8];
     uniform vec3 palms[4];
+    uniform vec3 finger;
     uniform vec2 collars[8];
     flat out float phase;
     flat out int material;
@@ -3501,6 +3556,14 @@ function createShaderProgram(gl, vertex, fragment) {
       vec3 p = rotation*bent;
       n = rotation*normalize(surface);
       float w = 1.-p.z/cameraDepth;
+      if(finger.z>.001){
+        vec2 delta=p.xy*projectionScale/w+offset-finger.xy;
+        float dent=finger.z*exp(-dot(delta,delta)*39.);
+        p.z-=.112*dent;
+        p.xy-=delta*.16*dent;
+        n=normalize(n-vec3(delta*5.*dent,0.));
+        w=1.-p.z/cameraDepth;
+      }
       gl_Position = vec4(p.xy*projectionScale+offset*w,-p.z*.6,w);
     }`;
 
@@ -4557,6 +4620,7 @@ function createShaderProgram(gl, vertex, fragment) {
     for (const key of ['rotation','offset','gaze','lids','charge','focus','scan','power','pigment','layer','wear','glint','shadow','hinge','visor','hud','vfx','cloakState','studio','optics','storm','eclipse']) {
       locations[key] = gl.getUniformLocation(program,key);
     }
+    locations.finger=gl.getUniformLocation(program,'finger');
     locations.palms = gl.getUniformLocation(program,'palms[0]');
     locations.expressionLED = gl.getUniformLocation(program,'expressionLED');
     locations.sleepShade=gl.getUniformLocation(program,'sleepShade');
@@ -4837,6 +4901,7 @@ function createShaderProgram(gl, vertex, fragment) {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D,wavesTexture);
       gl.viewport(...sceneViewport);
+      gl.uniform3f(u.finger,grip.localX,grip.localY,grip.depth);
       gl.uniform3fv(u.palms,palms);
       gl.uniform4fv(u.expressionLED,expressionLED);
       gl.uniform2fv(u.lids,faceState.lids);
@@ -4954,6 +5019,14 @@ function createShaderProgram(gl, vertex, fragment) {
         projected[i] = cx+scale*(r[0]*x+r[3]*y+r[6]*z);
         projected[i+1] = cy-scale*(r[1]*x+r[4]*y+r[7]*z);
         projected[i+2] = distance;
+        if(grip.depth>.001){
+          const dx=2*projected[i]/side-1-grip.localX;
+          const dy=2*projected[i+1]/side-1+grip.localY;
+          const dent=grip.depth*Math.exp(-39*(dx*dx+dy*dy));
+          projected[i]-=dx*side*.09*dent;
+          projected[i+1]-=dy*side*.09*dent;
+          projected[i+2]-=.112*dent;
+        }
         let nx = vertices[i+3], ny = vertices[i+4];
         const nz = vertices[i+5];
         if (liquid && !glasses && !parts[i/6]) {
@@ -5478,6 +5551,7 @@ function createShaderProgram(gl, vertex, fragment) {
     if(outro && (reduce.matches || now-outro.start>=2900)) finishOutro(reduce.matches);
     updateSystems(now,dt);
     updateBeat(now);
+    updateGrip(now,dt);
     updateRoaming(now);
     animateFace(now,reduce.matches ? 0 : elapsed,dt);
     updateFlight(now,dt);
@@ -5630,6 +5704,13 @@ function createShaderProgram(gl, vertex, fragment) {
       const dx = event.clientX-grabX;
       const dy = grabY-event.clientY;
       dragged ||= Math.hypot(dx,dy) > 6;
+      if(dragged&&!grip.rotate){
+        grip.x=Math.max(roamBounds.left,Math.min(roamBounds.right,grip.originX+dx));
+        grip.y=Math.max(roamBounds.top,Math.min(roamBounds.bottom,grip.originY-dy));
+        grip.pressure=.55+.45*(event.pressure||.5);
+        restart();
+        return;
+      }
       if (dragged && !reduce.matches) {
         const x = contact[0], y = contact[1];
         locateTouch(event.clientX,event.clientY);
@@ -5830,6 +5911,19 @@ function createShaderProgram(gl, vertex, fragment) {
     dragged = false;
     gripAt = performance.now();
     held = true;
+    updateRoamBounds();
+    grip.rotate=event.shiftKey;
+    grip.x=roamX;
+    grip.y=roamY;
+    grip.originX=roamX;
+    grip.originY=roamY;
+    grip.dropped=-Infinity;
+    const box=bloom.getBoundingClientRect();
+    grip.localX=2*(grabX-box.left)/box.width-1;
+    grip.localY=1-2*(grabY-box.top)/box.width;
+    grip.pressure=.55+.45*(event.pressure||.5);
+    bloom.style.setProperty('--touch-x',(grabX-box.left)+'px');
+    bloom.style.setProperty('--touch-y',(grabY-box.top)+'px');
     gesture.press=closestArm(grabX,grabY);
     locateTouch(grabX,grabY);
     disturb(contact[0],contact[1],.56);
@@ -5839,7 +5933,15 @@ function createShaderProgram(gl, vertex, fragment) {
     dragPointer = null;
     releasedAt = performance.now();
     gripDuration = releasedAt-gripAt;
-    if(event?.type==='pointerup' && spinDistance>bloom.clientWidth*1.72 && releasedAt-spinAt<450) react('dizzy',releasedAt);
+    if(event?.type==='pointerup' && grip.rotate && spinDistance>bloom.clientWidth*1.72 && releasedAt-spinAt<450) react('dizzy',releasedAt);
+    if(dragged&&!grip.rotate){
+      roamX=grip.x;
+      roamY=grip.y;
+      grip.dropped=releasedAt;
+      nextRoam=releasedAt+4200;
+      noteInput(releasedAt);
+      disturb(contact[0],contact[1],-.36);
+    }
     if (gripDuration>=holdThreshold) disturb(contact[0],contact[1],-.48);
     if (gripDuration>=holdThreshold && !reduce.matches) dragged = true;
     held = false;
@@ -5865,7 +5967,7 @@ function createShaderProgram(gl, vertex, fragment) {
     lastTap = performance.now();
     triggerSweep(lastTap);
     noteInput(lastTap);
-    bloom.setAttribute('aria-label',modes[modeIndex].name+' lighting. Tap to change RGB mode, hold to open the chrome tips, or drag to rotate.');
+    bloom.setAttribute('aria-label',modes[modeIndex].name+' lighting. Tap to change RGB mode, hold to open the chrome tips, or drag to move, Shift-drag to rotate.');
     document.documentElement.style.setProperty('--turn', (360 * ++turns) + 'deg');
     restart();
   };
