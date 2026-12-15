@@ -1188,19 +1188,6 @@ function createShaderProgram(gl, vertex, fragment) {
     finishLighting(now);
     sleepLights(now);
     wakeLights(now);
-    if(act?.name==='love'){
-      const t=(now-act.start)/1000;
-      const fade=beat(t,0,.39,3.72,acts.love);
-      for(let i=0;i<8;i++){
-        const delay=Math.acos(axes[i][1])*.108;
-        const pulse=lovePulse(t-delay);
-        const color=[.48+.49*pulse,.11+.31*pulse,.115+.17*pulse,.16+.56*pulse];
-        for(let c=0;c<4;c++){
-          const k=i*4+c;
-          lamps[k]+=(color[c]-lamps[k])*fade;
-        }
-      }
-    }
     drive[0] = lamps[35];
     drive[1] = wave;
     drive[2] = kick;
@@ -1550,7 +1537,7 @@ function createShaderProgram(gl, vertex, fragment) {
       else if(act.name==='handshake')setLamp(i,spectrumAt((t*.75+i/8)%1),1.24,1,beat(t,0,.28,1.85,2.51));
     }
   }
-  const acts={overclock:2.89,cloak:6.86,aware:3.15,repair:2.65,handshake:2.61,orbit:2.32,swell:2.32,cascade:2.32,draw:2.32,stamp:2.32,echo:2.32,knock:1.81,love:4.45,happy:1.85,dizzy:3.2,sneeze:2.48,shy:3.15,
+  const acts={overclock:2.89,cloak:6.86,aware:3.15,repair:2.65,handshake:2.61,orbit:2.32,swell:2.32,cascade:2.32,draw:2.32,stamp:2.32,echo:2.32,knock:1.81,happy:1.85,dizzy:3.2,sneeze:2.48,shy:3.15,
     nightmare:2.95,bored:2.62,copy:1.72,equalizer:2.42,
     return:1.78,escape:3.24,disco:6.4};
   const reactionArms=new Float32Array(8), expressionLED=new Float32Array(4);
@@ -1769,29 +1756,6 @@ function createShaderProgram(gl, vertex, fragment) {
       travelX=e.clientX;travelY=e.clientY;spinAt=now;
     }
   });
-  // Count touch releases because mobile browsers can reset click.detail between taps.
-  let touchCount=0, previousTouch=-Infinity, loveClickUntil=-Infinity;
-  let savedLighting;
-  function loveTap(event,now){
-    if(event?.pointerType!=='touch') return;
-    if(event.type!=='pointerup'||dragged||gripDuration>300||hero||dj||flight.active||outro||reduce.matches){
-      touchCount=0;
-      return;
-    }
-    if(now-previousTouch>390) touchCount=0;
-    previousTouch=now;
-    if(!touchCount) savedLighting={modeIndex,entryTheme,lightingTime};
-    if(++touchCount<3) return;
-    touchCount=0;
-    loveClickUntil=now+400;
-    ({modeIndex,entryTheme,lightingTime}=savedLighting);
-    lastKnock=lastTap=-Infinity;
-    gesture.count=0;
-    noteInput(now);
-    react('love',now);
-    bloom.setAttribute('aria-label',modes[modeIndex].name+' lighting. Triple tap for Love Mode. Drag to move.');
-  }
-
   function tapReaction(e){
     const now=performance.now();
     const twice=e.detail && now-lastKnock<350 && Math.hypot(e.clientX-knockX,e.clientY-knockY)<28;
@@ -2105,7 +2069,7 @@ function createShaderProgram(gl, vertex, fragment) {
       idleDone=true;react(chooseAntic(),now);return;
     }
     if(nearBottomDock() && !held && !act && now-stareAt>=5000 && idle<9000){
-      stareAt=Infinity;idleDone=true;react(['aware','shy','love'][featureTurn++%3],now);
+      stareAt=Infinity;idleDone=true;react(featureTurn++%2?'shy':'aware',now);
     }
     if(nearBottomDock() && !act && !held && !idleDone && idle>=4600 && idle<(openingID>=11?6400:5200) && stareAt===Infinity && !roamDuration && !hero && !nap && !waking){
       idleDone=true;react(chooseAntic(),now);
@@ -2131,27 +2095,6 @@ function createShaderProgram(gl, vertex, fragment) {
       f.focus*=1-env;
     }
     switch(name){
-      case 'love': {
-        const warmth=beat(t,0,.42,3.89,duration);
-        const shy=beat(t,.38,1.06,1.85,2.62);
-        const peek=beat(t,1.63,1.89,2.52,2.98);
-        const pulse=lovePulse(t);
-        p[0]+=.22*side*beat(t,.54,1.19,2.12,2.86);
-        p[1]+=.15*shy-.04*pulse;
-        p[2]+=.12*side*beat(t,.7,1.43,2.46,3.35);
-        o[1]+=.013*pulse-.032*shy;
-        for(let i=0;i<8;i++)r[i]=.31*lovePulse(t-.07*Math.abs(i-2));
-        expressionLED[0]=6;
-        expressionLED[1]=warmth;
-
-        look(side*(.72*shy-.63*peek),-.46*shy+.19*peek,warmth);
-        for(let j=0;j<2;j++){
-          const blink=beat(t,.98+j*.035,1.12+j*.035,1.18,1.48);
-          const relaxed=.87-.32*shy+.23*peek*(j===0?1:0)-.2*beat(t,2.7,3,3.27,3.72);
-          l[j]+=(relaxed*(1-blink)-l[j])*warmth;
-        }
-        break;
-      }
       case 'happy':
         p[2]+=.2*sin(t*5)*env;p[1]-=.17*env;o[1]+=.042*env;
         r[1]=r[3]=env*(.6+.32*sin(11*t));break;
@@ -3875,7 +3818,6 @@ function createShaderProgram(gl, vertex, fragment) {
       float open = p.x < 0. ? lids.x : lids.y;
       vec2 q = vec2(abs(p.x)-.173,p.y-.112);
       q.y -= q.x*(.19+.14*charge);
-      if(expressionLED.x==6.)q.y+=q.x*(.25+.14*charge)*expressionLED.y;
       if(expressionLED.x==5.)q.y+=q.x*(.19+.14*charge)*expressionLED.z;
       q.y-=max(0.,-expressionLED.z)*(.16*q.x-.008);
       q.x -= .32*q.y;
@@ -3909,8 +3851,7 @@ function createShaderProgram(gl, vertex, fragment) {
         lens=mix(lens,max(lens,.031*cutDistance),amount);
       }
       float glyph=throughLens ? 0. : expressionLED.y;
-      bool love=!throughLens && expressionLED.x==6.;
-      if(glyph>0. && !love) {
+      if(glyph>0.) {
         lens=mix(lens,markDistance(vec2(q.x*side,q.y)),glyph);
       }
       float energy = smoothstep(.0,.31,open)*(.92+.65*charge);
@@ -3932,11 +3873,6 @@ function createShaderProgram(gl, vertex, fragment) {
       metal += core*energy*(1.-smoothstep(-pixel,pixel,lens))*(throughLens ? .82+.17*drive.x : 1.);
       metal += vec3(1.)*band*(throughLens ? 0. : .6)*energy*
         (1.-smoothstep(-pixel,pixel,lens));
-      if(love){
-        float fill=1.-smoothstep(-pixel,pixel,lens);
-        vec3 red=vec3(1.,.52,.34)+vec3(0.,.19,.14)*band;
-        metal=mix(metal,vec3(.028,.008,.015)+red,fill*glyph);
-      }
       return metal;
     }
 
@@ -5516,7 +5452,6 @@ function createShaderProgram(gl, vertex, fragment) {
         const left = x < 0;
         let u = Math.abs(x-gx*(glasses ? .019 : .039))-.173;
         let v = y-gy*(glasses ? .024 : .037)-.112-u*(.19+.14*faceState.charge);
-        if(expressionLED[0]===6)v+=u*(.25+.14*faceState.charge)*expressionLED[1];
         if(expressionLED[0]===5)v+=u*(.19+.14*faceState.charge)*expressionLED[2];
         v-=Math.max(0,-expressionLED[2])*(.16*u-.008);
         u -= .32*v;
@@ -5537,7 +5472,7 @@ function createShaderProgram(gl, vertex, fragment) {
           const cutDistance=visorDistance(expressionLED[0]-6,pupilX/.086,pupilY/.031,left);
           dist+=amount*Math.max(0,.031*cutDistance-dist);
         }
-        if (!glasses && expressionLED[1]>0 && expressionLED[0]!==6) {
+        if (!glasses && expressionLED[1]>0) {
           const x=left?u:-u;
           let glyph;
           if(expressionLED[0]===4){
@@ -5568,15 +5503,7 @@ function createShaderProgram(gl, vertex, fragment) {
             return true;
           }
         }
-        if(!glasses && expressionLED[0]===6){
-          const fill=1-ramp(dist,-.0006,.002);
-          const amount=fill*expressionLED[1];
-          const glint=Math.exp(-Math.pow((pupilX-.012)/.042,2));
-          redEdge+=255*amount;
-          greenEdge+=(133+49*glint)*amount;
-          blueEdge+=(87+36*glint)*amount;
-          light+=energy*fill*(1-expressionLED[1]);
-        }else if(openingID>=11&&expressionLED[1]<.01){
+        if(openingID>=11&&expressionLED[1]<.01){
           const aura=Math.exp(-Math.max(0,dist)*31),fill=1-ramp(dist,0,.006);
           const glow=energy*(fill+.29*aura*(1-fill)),fade=(1-fill)*(1-.87*aura*Math.min(1,energy));
           redEdge=redEdge*fade+glow*(openingID===11?10:255);
@@ -5672,11 +5599,6 @@ function createShaderProgram(gl, vertex, fragment) {
     nextSweep = now+9000+Math.random()*4000;
   }
   let cloakTime=0,cloakAmount=0;
-  function lovePulse(t){
-    const phase=t%1.37;
-    return beat(phase,.12,.27,.29,.52)*.56+beat(phase,.43,.61,.65,1.14);
-  }
-
   function updateVfx(now) {
     cloakTime=act?.name==='cloak'&&!reduce.matches&&!hero&&!dj&&!nap?(now-act.start)*.001:0;
     cloakAmount=cloakCoverage(cloakTime);
@@ -6105,13 +6027,6 @@ function createShaderProgram(gl, vertex, fragment) {
   bloom.addEventListener('keydown',event=>{
     if(event.repeat||event.ctrlKey||event.altKey||event.metaKey||
        reduce.matches||dj||outro||hero||flight.active||held)return;
-    if(event.key.toLowerCase()==='l'){
-      event.preventDefault();
-      const now=performance.now();
-      noteInput(now);
-      react('love',now);
-      return;
-    }
     if(!/^[1-8]$/.test(event.key))return;
     event.preventDefault();
     const now=performance.now(),arm=Number(event.key)-1;
@@ -6167,7 +6082,6 @@ function createShaderProgram(gl, vertex, fragment) {
     dragPointer = null;
     releasedAt = performance.now();
     gripDuration = releasedAt-gripAt;
-    loveTap(event,releasedAt);
     if(event?.type==='pointerup' && grip.rotate && spinDistance>bloom.clientWidth*1.72 && releasedAt-spinAt<450) react('dizzy',releasedAt);
     if(dragged&&!grip.rotate){
       grip.dropped=releasedAt;
@@ -6186,7 +6100,7 @@ function createShaderProgram(gl, vertex, fragment) {
   window.addEventListener('pointercancel',releaseDrag,true);
   window.addEventListener('blur',releaseDrag);
   bloom.addEventListener('click',event => {
-    if (event.detail && (dragged || performance.now()<loveClickUntil)) event.stopImmediatePropagation();
+    if (event.detail && dragged) event.stopImmediatePropagation();
   },true);
   bloom.onclick = event => {
     if(outro) return finishOutro(true);
