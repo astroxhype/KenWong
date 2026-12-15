@@ -2080,53 +2080,76 @@ function createShaderProgram(gl, vertex, fragment) {
     }
   }
 
-  // Horizontal travel follows the bottom edge. The mascot can pause anywhere along it.
-  let roamX=0, roamFrom=0, roamTo=0, roamStart=0, roamDuration=0, nextRoam=0;
-  let roamStride=0, roamHeading=0, roamArrival=false;
+  let roamX=0, roamVelocity=0, roamTarget=0, roamDuration=0, nextRoam=0;
+  let roamStride=0, roamHeading=0, roamArrival=false, nextDecision=0;
+  let lastRoamFrame=0, distanceWalked=0, lastVisited=0;
+
+  function pickRoamTarget(now,span,curiosity){
+    const pointerRecent=now-lastPointerTime<1800;
+    const follow=pointerRecent&&Math.random()<curiosity;
+    const pointerTarget=lastPointerX-(innerWidth-bloom.clientWidth*.5);
+    const explore=-span*Math.random();
+    roamTarget=Math.max(-span,Math.min(0,follow?pointerTarget+span*(Math.random()-.5)*.22:explore));
+    if(Math.abs(roamTarget-roamX)<span*.12)
+      roamTarget=roamX>-span*.5?-span*(.58+.42*Math.random()):-span*.42*Math.random();
+    if(Math.abs(roamTarget-lastVisited)<span*.07&&!follow)
+      roamTarget=(roamTarget-span*.31+span)%span-span;
+    nextDecision=now+850+Math.random()*900;
+  }
 
   function updateRoaming(now){
-    const width=bloom.clientWidth;
-    const span=Math.max(0,innerWidth-width);
+    const span=Math.max(0,innerWidth-bloom.clientWidth);
+    const dt=Math.max(0,Math.min(.05,(now-lastRoamFrame)*.001));
+    lastRoamFrame=now;
     roamX=Math.max(-span,Math.min(0,roamX));
     roamStride=0;
     if(document.hidden||reduce.matches||dj||outro||hero||flight.active||held||nap||waking){
       roamDuration=0;
+      roamVelocity=0;
       roamArrival=false;
-      nextRoam=now+900;
+      nextRoam=now+850;
       if(reduce.matches||hero)roamX=0;
       return;
     }
-    if(act){
-      if(roamDuration)nextRoam=now+1200;
+    if(act||previewCue){
+      if(roamDuration)nextRoam=now+1000;
       roamDuration=0;
-      roamArrival=false;
+      roamVelocity=0;
       return;
     }
-    if(roamDuration){
-      const t=Math.min(1,(now-roamStart)/roamDuration);
-      roamX=Math.max(-span,Math.min(0,roamFrom+(roamTo-roamFrom)*ramp(t,0,1)));
-      roamStride=4*t*(1-t);
-      if(t>=1){
-        roamDuration=0;
-        if(roamArrival&&!previewCue&&!idleDone&&now-lastInput<5300){
-          idleDone=true;
-          react(chooseAntic(),now);
-        }
-        roamArrival=false;
-        nextRoam=now+1100+1800*Math.random();
+    const quiet=now-lastInput;
+    const energy=1-ramp(quiet,3800,7800);
+    const curiosity=.35+.5*(1-ramp(now-lastPointerTime,250,1800));
+    if(!roamDuration){
+      if(now<nextRoam||quiet>6400||now-gesture.at<850||span<8)return;
+      pickRoamTarget(now,span,curiosity);
+      roamDuration=1;
+      roamArrival=Math.random()<.38+.44*energy;
+    }
+    if(now>=nextDecision&&energy>.25&&Math.random()<.34*curiosity)
+      pickRoamTarget(now,span,curiosity);
+    if(now>=nextDecision)nextDecision=now+950+Math.random()*700;
+    roamTarget=Math.max(-span,Math.min(0,roamTarget));
+    const gap=roamTarget-roamX;
+    const speed=Math.max(78,span*(.23+.25*energy));
+    const desired=Math.sign(gap)*Math.min(speed,Math.sqrt(2*speed*3*Math.abs(gap)));
+    roamVelocity+=(desired-roamVelocity)*(1-Math.exp(-dt*11));
+    const oldX=roamX;
+    roamX=Math.max(-span,Math.min(0,roamX+roamVelocity*dt));
+    if(gap*(roamTarget-roamX)<0)roamX=roamTarget;
+    distanceWalked+=Math.abs(roamX-oldX);
+    roamStride=Math.min(1,Math.abs(roamVelocity)/speed);
+    roamHeading=Math.sign(roamVelocity);
+    if(Math.abs(roamTarget-roamX)<3&&Math.abs(roamVelocity)<speed*.16){
+      lastVisited=roamTarget;
+      roamDuration=0;
+      roamVelocity=0;
+      if(roamArrival&&!idleDone&&quiet<5700){
+        idleDone=true;
+        react(chooseAntic(),now);
       }
-      return;
+      nextRoam=now+550+Math.random()*(1400+1600*(1-energy));
     }
-    if(previewCue||now<nextRoam||now-lastInput>6600||now-gesture.at<900||span<8)return;
-    const slots=[-span,-span*.78,-span*.47,-span*.21,0];
-    const choices=slots.filter(x=>Math.abs(x-roamX)>span*.17);
-    if(!choices.length)return;
-    roamFrom=roamX;
-    roamTo=choices[Math.floor(Math.random()*choices.length)];
-    roamHeading=Math.sign(roamTo-roamFrom);
-    roamStart=now;
-    roamDuration=900+1700*Math.abs(roamTo-roamFrom)/span;
-    roamArrival=Math.random()<.7;
   }
 
   function noteInput(now) {
@@ -2384,7 +2407,9 @@ function createShaderProgram(gl, vertex, fragment) {
     wakePose(now);
     if(shake || mainPage.style.translate) mainPage.style.translate=shake ? shake+'px '+(-shake*.48)+'px' : '';
     if(roamStride){
-      const stride=(now-roamStart)*.014;
+      const stride=distanceWalked*.047;
+      faceState.gaze[0]+=(roamHeading*.69-faceState.gaze[0])*.62*roamStride;
+      faceState.gaze[1]+=(.16-faceState.gaze[1])*.38*roamStride;
       faceState.tilt[0]+=.34*roamHeading*roamStride;
       faceState.tilt[2]+=.11*Math.sin(stride)*roamStride;
       faceState.offset[1]+=(.028+.044*Math.abs(Math.sin(stride)))*roamStride;
@@ -5735,6 +5760,21 @@ function createShaderProgram(gl, vertex, fragment) {
     restart();
   }
 
+  // Number keys address the same arm controls used by clicks and gestures.
+  bloom.addEventListener('keydown',event=>{
+    if(!/^[1-8]$/.test(event.key)||event.repeat||event.ctrlKey||event.altKey||event.metaKey||
+       reduce.matches||dj||outro||hero||flight.active||held)return;
+    event.preventDefault();
+    const now=performance.now(),arm=Number(event.key)-1;
+    noteInput(now);
+    roamDuration=0;
+    roamVelocity=0;
+    nextRoam=now+1800;
+    gesture.hit=arm;
+    gesture.five=now;
+    disturb(...axes[arm],.45);
+    restart();
+  });
   surprise.addEventListener('click',toggleDJ);
   bloom.oncontextmenu = event => { if (held) event.preventDefault(); };
   bloom.onpointerdown = event => {
