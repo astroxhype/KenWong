@@ -661,8 +661,29 @@ function createShaderProgram(gl, vertex, fragment) {
       restart();
     }
   }
+  // One rigid transform per assembly, shared by the GPU and software renderer.
+  const assembly=new Float32Array(32);
+  function assemble(t){
+    const order=openings[openingID][4];
+    const direction=openingID%2 ? -1 : 1;
+    for(let i=0;i<8;i++){
+      const k=i*4;
+      const age=t-.64-order.indexOf(i)*.071;
+      const arrival=ramp(age,0,.83);
+      const loose=1-arrival;
+      const brake=introImpulse(age-.83);
+      const radius=loose*.62-.076*brake;
+      const angle=direction*loose*(openingID===12?.43:.78);
+      const bearing=i*Math.PI/4+angle;
+      assembly[k]=radius*Math.cos(bearing);
+      assembly[k+1]=radius*Math.sin(bearing);
+      assembly[k+2]=-1.46*loose*loose;
+      assembly[k+3]=angle;
+    }
+  }
   function flyHome(t) {
     if(!hero)return;
+    assemble(t);
     const fluid=openingID===11,ink=openingID===12;
     const u=ink?ramp(t,2.12,2.9):fluid?ramp(t,1.86,2.98):Math.max(0,Math.min(1,(t-1.88)/1.10));
     // Quintic easing makes both position and acceleration continuous at rest.
@@ -676,7 +697,7 @@ function createShaderProgram(gl, vertex, fragment) {
       1-ramp(t,.31,1.55);
     cameraDistance=3.6-1.48*close;
     const scale=(1+(hero.scale-1)*(1-glide)+.035*arc)*(1+1.33*close);
-    modelScale=.71+.12*ramp(t,2.22,2.85);
+    modelScale=.71+.12*ramp(t,2.22,2.85)-.173*beat(t,.32,.68,1.22,1.97);
     const surface=canvas.hidden ? softwareCanvas : canvas;
     const pull=fluid?.076*beat(t,.52,.86,.9,1.32)-.052*beat(t,1.33,1.52,1.57,1.94):0;
     const bank=ink?-.085*beat(t,.44,.58,.99,1.18)+.063*beat(t,1.61,1.69,1.77,2.04):0;
@@ -895,7 +916,7 @@ function createShaderProgram(gl, vertex, fragment) {
       const pulse=reduce.matches?0:bell(phase-.27,.055)+.58*bell(phase-.46,.071);
       const fill=ramp(bootAge,.72+.066*order,1.15+.066*order);
       const style=openings[openingID],slot=i===8?0:style[4].indexOf(i);
-      const ignition=1.18+.074*slot;
+      const ignition=.65+.071*slot;
       const enable=i===8 ? bootEyes : ramp(bootAge,ignition,ignition+.22);
       // Keep the intro transient so the user's lighting preset survives docking.
       if(hero && bootAge<2.94){
@@ -903,7 +924,7 @@ function createShaderProgram(gl, vertex, fragment) {
         const rgb=i===8?style[1]:openingID===0?spectrumAt(hue):
           fadeColor(style[2],style[3],.5+.5*Math.cos(slot*.86-bootAge*3.4));
         const fade=1-ramp(bootAge,2.02+.044*order,2.94);
-        setLamp(i,rgb,i===8?1:1+.37*bell(bootAge-ignition-.23,.09),1,fade);
+        setLamp(i,rgb,i===8?1:1+.37*bell(bootAge-ignition-.82,.075),1,fade);
       }
       const sleep=1-doze*(i===8 ? .7 : .87);
       const wave=hero && i<8 ? bell(bootAge-2.58-.114*(1+axes[i][1]),.066) : 0;
@@ -3590,6 +3611,8 @@ function createShaderProgram(gl, vertex, fragment) {
     in vec3 normal;
     in float part;
     uniform vec4 actuators[8];
+    uniform vec4 assembly[8];
+    uniform float introTime;
     uniform vec3 palms[4];
     uniform vec3 finger;
     uniform vec2 collars[8];
@@ -3648,6 +3671,12 @@ function createShaderProgram(gl, vertex, fragment) {
         bent+=palms[sector==3 ? 0 : sector==1 ? 1 : sector==5 ? 2 : 3]*u;
       } else if (material==3) {
         bent.xy += piston.xy*collars[sector].x/max(.0001,piston.w*.17);
+      }
+      if(introTime>0. && material>0 && layer<.5){
+        vec4 joint=assembly[sector];
+        bent.xy=rotate(joint.w)*bent.xy;
+        surface.xy=rotate(joint.w)*surface.xy;
+        bent+=joint.xyz;
       }
       vec3 p = rotation*bent;
       n = rotation*normalize(surface);
@@ -4268,7 +4297,10 @@ function createShaderProgram(gl, vertex, fragment) {
         base=mix(coat,base,.055);
       }
       base*=sleepShade;
-      if(shellReveal<1.){
+      if(material>0 && introTime>0.){
+        float arrival=smoothstep(.48,.94,introTime);
+        base=arrival*(base+mix(edgeA,edgeB,.5+.5*N.x)*rim*.64*(1.-smoothstep(1.39,2.12,introTime)));
+      }else if(shellReveal<1.){
         float bandPos=local.x-.32*local.y;
         if(openingID==11)bandPos=2.08*length(vec2(abs(local.x)-.173,local.y-.112))-1.41+.088*sin(17.*local.x+shellReveal*9.)*cos(14.*local.y);
         if(openingID==12)bandPos=2.32*abs(.81*local.x-.56*local.y)-1.23+.057*sin(71.*local.y)+.035*sin(153.*local.y);
@@ -4757,6 +4789,7 @@ function createShaderProgram(gl, vertex, fragment) {
     locations.expressionLED = gl.getUniformLocation(program,'expressionLED');
     locations.sleepShade=gl.getUniformLocation(program,'sleepShade');
     for(const key of ['openingID','edgeA','edgeB','introTime'])locations[key]=gl.getUniformLocation(program,key);
+    locations.assembly=gl.getUniformLocation(program,'assembly[0]');
     locations.shellReveal=gl.getUniformLocation(program,'shellReveal');
     locations.cameraDepth=gl.getUniformLocation(program,'cameraDepth');
     locations.projectionScale=gl.getUniformLocation(program,'projectionScale');
@@ -5058,6 +5091,7 @@ function createShaderProgram(gl, vertex, fragment) {
       gl.uniform1f(u.shellReveal,shellReveal);
       gl.uniform1i(u.openingID,openingID);
       gl.uniform1f(u.introTime,hero?bootAge:0);
+      if(hero)gl.uniform4fv(u.assembly,assembly);
       if(hero || shellReveal<1){
         gl.uniform3fv(u.edgeA,openingColors,0,3);gl.uniform3fv(u.edgeB,openingColors,3,3);
       }
@@ -5125,6 +5159,7 @@ function createShaderProgram(gl, vertex, fragment) {
       const cy = side*.5*(1-faceState.offset[1]);
       const cos = Math.cos(shadeRoll), sin = Math.sin(shadeRoll);
       for (let i=0; i<vertices.length; i+=6) {
+        let jointAngle=0;
         let x = vertices[i], y = vertices[i+1], z = vertices[i+2];
         if (glasses) {
           const arm = Math.max(0,Math.abs(x)-.41);
@@ -5146,6 +5181,15 @@ function createShaderProgram(gl, vertex, fragment) {
             const u=part%3===0?1:Math.max(0,Math.min(1,((Math.abs(x)+Math.abs(y))*.70710678-.65)/.238));
             x+=palms[k]*u;y+=palms[k+1]*u;z+=palms[k+2]*u;
           }
+          if(hero){
+            const k=sector*4;
+            jointAngle=assembly[k+3];
+            const c=Math.cos(jointAngle),s=Math.sin(jointAngle);
+            const turned=x*c-y*s;
+            y=x*s+y*c+assembly[k+1];
+            x=turned+assembly[k];
+            z+=assembly[k+2];
+          }
         }
         const distance = r[2]*x+r[5]*y+r[8]*z;
         const scale = side*.5*modelScale/(1-distance/cameraDistance);
@@ -5162,6 +5206,12 @@ function createShaderProgram(gl, vertex, fragment) {
         }
         let nx = vertices[i+3], ny = vertices[i+4];
         const nz = vertices[i+5];
+        if(jointAngle){
+          const c=Math.cos(jointAngle),s=Math.sin(jointAngle);
+          const turned=nx*c-ny*s;
+          ny=nx*s+ny*c;
+          nx=turned;
+        }
         if (liquid && !glasses && !parts[i/6]) {
           const strength = Math.sqrt(nx*nx+ny*ny+nz*nz)*.75/255;
           nx -= sampleFlow(x,y,0)*strength;
@@ -5198,7 +5248,7 @@ function createShaderProgram(gl, vertex, fragment) {
       light += Math.max(0,nx-.77)*2*Math.max(0,1-Math.abs(ny));
       let white = 0;
       let reveal=1,redEdge=0,greenEdge=0,blueEdge=0;
-      if(shellReveal<1){
+      if(shellReveal<1 && !part){
         const gap=openingGap(x,y,nx);
         reveal=1-ramp(gap,-.43,.04);
         const glint=255*(bell(gap,.043)+.23*bell(gap,.16))*(.27+1.32*(1-Math.min(1,Math.abs(nz)))**3+.46*Math.abs(nx));
@@ -5533,6 +5583,10 @@ function createShaderProgram(gl, vertex, fragment) {
       if(glasses){
         const hue=6.28318*(.38*rx+.66*ry);
         for(let ch=0;ch<3;ch++) pixels[index+ch]+=(6+18*sky)*(.5+.5*Math.cos(hue+ch*2.094));
+      }
+      if(hero && part && bootAge<.94){
+        const arrival=ramp(bootAge,.48,.94);
+        for(let channel=0;channel<3;channel++)pixels[index+channel]*=arrival;
       }
       pixels[index+3] = 255;
       return true;
