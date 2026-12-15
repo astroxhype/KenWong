@@ -2581,6 +2581,7 @@ function createShaderProgram(gl, vertex, fragment) {
   }
 
   // The twelve visor cuts use IDs 7–18. Keep the glyph channel free for reactions.
+  const extendedEyes=new URLSearchParams(location.search).get('eyes')==='extended';
   const visorDeck=[];
   let visorStart=-Infinity, nextVisor=0, visorStyle=0;
   // LED intensity atlas. Each half is one eye, sampled only inside the lit slot.
@@ -2608,7 +2609,7 @@ function createShaderProgram(gl, vertex, fragment) {
     const mood=variant%12, motion=Math.floor(variant/12)%15;
     const lighting=Math.floor(variant/180)%10, ease=Math.floor(variant/1800);
     const env=beat(t,0,.25+.032*ease,1.55-.03*ease,2);
-    const still=id===28||id===25||id===32;
+    const still=id===28||id===32;
     const drift=still?0:.036*sin((2+.35*motion)*t+phase);
     const gain=still?1:.96+.008*mood+.054*sin((1+lighting*.6)*t+phase);
     const sweep=2.8*ramp(t,.19,1.65)-1.4;
@@ -2636,7 +2637,6 @@ function createShaderProgram(gl, vertex, fragment) {
         case 22:g=1+.7*b;h=1-.8*beat(a,.62,.76,.82,1.04);break;
         case 23:w=.58+.38*ramp(t,.77,1.2);x0=.39*dir*(1-ramp(t,.6,1));h=.4+.6*ramp(t,.7,1.25);break;
         case 24:h=1-.08*eyeMemory;tilt=.04*eyeMemory;g=1+.07*eyeMemory;break;
-        case 25:g=ramp(t,near?.82:1.46,near?.93:1.67);break;
         case 26:g=1.68;h=.73;break;
         case 27:w=.54;h=.6;x0=.45*sin(t*(near?8:5)+s)*(1-ramp(t,1.12,1.24));y0=.35*cos(t*7+s)*(1-ramp(t,1.12,1.24));break;
         case 28:w=.57;x0=dir*.4;h=.5;g=.82;break;
@@ -2664,7 +2664,7 @@ function createShaderProgram(gl, vertex, fragment) {
           case 29:f*=ramp(abs(x-sweep),.28,.55);break;
           case 31:f*=ramp(t,.22+.095*Math.floor((u+1)*6),.31+.095*Math.floor((u+1)*6))*(i%8===0?.3:1);break;
         }
-        leds[e*3072+j*96+i]=Math.round(128*(1+env*(min(1.99,max(0,f))-1)));
+        leds[e*3072+j*96+i]=Math.round(128*(1+env*(min(1.99,max(.18,f))-1)));
       }
     }
   }
@@ -2678,13 +2678,16 @@ function createShaderProgram(gl, vertex, fragment) {
     }
     if(t>=nextVisor){
       if(!visorDeck.length){
-        for(let i=1;i<=44;i++) visorDeck.push(i);
-        for(let i=43;i>0;i--){
+        for(let i=1;i<=12;i++) visorDeck.push(i);
+        if(extendedEyes){
+          for(let id=1;id<=32;id++)if(id!==25)visorDeck.push(12+id);
+        }
+        for(let i=visorDeck.length-1;i>0;i--){
           const j=Math.floor(Math.random()*(i+1));
           [visorDeck[i],visorDeck[j]]=[visorDeck[j],visorDeck[i]];
         }
-        if(visorDeck[43]===visorStyle) visorDeck.reverse();
-        if(returningEye){
+        if(visorDeck[visorDeck.length-1]===visorStyle) visorDeck.reverse();
+        if(extendedEyes&&returningEye){
           visorDeck.splice(visorDeck.indexOf(34),1);
           visorDeck.push(34); returningEye=false;
         }
@@ -4518,7 +4521,7 @@ function createShaderProgram(gl, vertex, fragment) {
         float age=expressionLED.w-(side>0. ? .058 : 0.);
         float amount=smoothstep(0.,.32,age)*(1.-smoothstep(1.35,2.,age));
         float cutDistance=visorDistance(int(expressionLED.x)-6,slot.x/.086,slot.y/.031,side<0.);
-        lens=mix(lens,max(lens,.031*cutDistance),amount*(1.-smoothstep(-pixel,pixel,housingD)));
+        lens=mix(lens,max(lens,.031*cutDistance),amount);
       }
       float glyph=throughLens ? 0. : expressionLED.y;
       if(glyph>0.) {
@@ -6227,7 +6230,7 @@ function createShaderProgram(gl, vertex, fragment) {
           const age=expressionLED[3]-(left?0:.058);
           const amount=beat(age,0,.32,1.35,2);
           const cutDistance=visorDistance(expressionLED[0]-6,pupilX/.086,pupilY/.031,left);
-          dist+=amount*(1-ramp(Math.max(Math.abs(u)-.11,Math.abs(v)-.052),-.006,0))*Math.max(0,.031*cutDistance-dist);
+          dist+=amount*Math.max(0,.031*cutDistance-dist);
         }
         if (!glasses && expressionLED[1]>0) {
           const x=left?u:-u;
