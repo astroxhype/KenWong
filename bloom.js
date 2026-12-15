@@ -4173,7 +4173,7 @@ function createShaderProgram(gl, vertex, fragment) {
       float d = length(max(q,0.)) + min(max(q.x,q.y),0.);
       return (1. - smoothstep(-blur,blur,d)) * smoothstep(.25,.6,dot(light,r));
     }
-    // Two recessed lenses. The lit portion slides inside the dark housing.
+    // Composite the luminous eye contours directly onto the shell.
     float monogram(vec2 p,float px){
       vec2 q=p*1000.;
       float d=100.;
@@ -4202,7 +4202,7 @@ function createShaderProgram(gl, vertex, fragment) {
       return -1.;
     }
 
-    vec3 lenses(vec3 metal, vec2 p, float pixel, bool showHousing, bool throughLens) {
+    vec3 lenses(vec3 metal, vec2 p, float pixel, bool throughLens) {
       float side = sign(p.x);
       float open = p.x < 0. ? lids.x : lids.y;
       vec2 q = vec2(abs(p.x)-.173,p.y-.112);
@@ -4213,13 +4213,6 @@ function createShaderProgram(gl, vertex, fragment) {
       if (throughLens) {
         q.y -= .15*q.x;
         q.x -= .38*q.y;
-      }
-      vec2 cut = abs(q)-vec2(.095,.036);
-      float housingD = length(max(cut,0.))+min(max(cut.x,cut.y),0.)-.018;
-      float edge = 1.-smoothstep(.0,.011,abs(housingD));
-      if (showHousing && openingID<11) {
-        metal += vec3(.27,.28,.31)*edge*smoothstep(.01,.044,-q.y);
-        metal = mix(metal,vec3(.012,.014,.019),1.-smoothstep(-pixel,pixel,housingD));
       }
       vec2 slot = q - vec2(side*.029*gaze.x,.016*gaze.y)*(throughLens ? .5 : 1.);
       float startWidth=side<0.?eyeStart.x:eyeStart.y;
@@ -4253,7 +4246,7 @@ function createShaderProgram(gl, vertex, fragment) {
       float band = exp(-delta*delta);
       vec3 ink=mix(pigment,vec3(.08,1.,.44),glyph*step(2.5,expressionLED.x)*(1.-step(3.5,expressionLED.x)));
       core=mix(core,ink,glyph*.83);
-      if((showHousing || throughLens) && openingID>=11 && expressionLED.y<.01){
+      if(openingID>=11 && expressionLED.y<.01){
         vec3 dye=openingID==11?vec3(.04,.94,1.):vec3(1.,.015,.083);
         float aura=exp(-max(0.,lens)*31.);
         metal*=1.-.87*aura*min(1.,energy);
@@ -4384,7 +4377,7 @@ function createShaderProgram(gl, vertex, fragment) {
         lensColor += steel*(.2*edge+.39*bevel)*(.3+.7*vertical);
         lensColor += reflection*(.07+.18*drive.x)*(.7*edge+light+.7*rim);
         vec2 eyePoint = local.xy-gaze*vec2(.019,.024);
-        lensColor += lenses(vec3(0.),eyePoint,pixel,false,true);
+        lensColor += lenses(vec3(0.),eyePoint,pixel,true);
         float scale = mix(1.7,1.,hud.x);
         float brackets = max(hudCorners(eyePoint-vec2(-.173,.112),scale,pixel),
           hudCorners(eyePoint-vec2(.173,.112),scale,pixel));
@@ -4704,7 +4697,7 @@ function createShaderProgram(gl, vertex, fragment) {
       }
       if (local.z > .21) {
 
-        vec3 eyes = lenses(base,local.xy-gaze*vec2(.039,.037),pixel,true,false);
+        vec3 eyes = lenses(base,local.xy-gaze*vec2(.039,.037),pixel,false);
         base = mix(eyes,base,shadow*smoothstep(.6,.98,visor));
       }
       float noise = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.00583))));
@@ -5910,7 +5903,7 @@ function createShaderProgram(gl, vertex, fragment) {
         if (glasses) {
           v -= .15*u;
           u -= .38*v;
-        } else if (openingID<11 && Math.abs(u)<.11 && Math.abs(v)<.052) steel = 4*reveal;
+        }
         const open = faceState.lids[left ? 0 : 1];
         const pupilX = (u-(left ? -1 : 1)*(glasses ? .0145 : .029)*gx)/eyeStart[left?0:1];
         const pupilY = v-gy*(glasses ? .008 : .016);
