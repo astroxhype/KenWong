@@ -1339,9 +1339,54 @@ function createShaderProgram(gl, vertex, fragment) {
     try{localStorage.setItem('kw-scenes-v1',String(sequence))}catch{}
     return name;
   }
+  const footfalls=[1.1,1.89,2.57,3.17];
+  function stalk(t,side,env){
+    const f=faceState;
+    const load=beat(t,.05,.58,3.85,4.14);
+    const advance=ramp(t,.72,3.33)-ramp(t,4.71,5.97);
+    const crouch=beat(t,3.29,3.87,3.96,4.19);
+    const feint=beat(t,3.96,4.22,4.4,5.15);
+    const settle=beat(t,4.61,5.02,5.18,5.79);
+    const lock=beat(t,2.94,3.39,4.88,5.66);
+    let sway=0,lift=0;
+    for(let i=0;i<footfalls.length;i++){
+      const age=t-footfalls[i],sign=i%2?1:-1;
+      const swing=beat(age,-.46,-.21,-.17,0);
+      const plant=beat(age,-.1,.03,.1,.48);
+      const reach=beat(age,-.42,-.05,.06,.51);
+      const j=sign<0?0:3;
+      sway+=sign*(plant-.62*swing);
+      lift+=swing-.72*plant;
+      palms[j]+=.14*sign*reach;
+      palms[j+1]+=.19*swing-.31*plant;
+      palms[j+2]+=.42*reach;
+      palms[9-j]-=.09*sign*reach;
+      palms[10-j]+=.16*swing;
+      palms[11-j]+=.29*reach;
+      reactionArms[sign<0?3:1]=Math.max(reactionArms[sign<0?3:1],.92*reach);
+    }
+    const roll=.095*sway-.21*side*crouch+.095*side*feint;
+    f.tilt[0]+=(side*.42*load*(1-lock)+.12*sway-f.tilt[0])*env;
+    f.tilt[1]+=(.19*load+.32*crouch-.18*feint+.12*settle-f.tilt[1])*env;
+    f.tilt[2]+=(roll-f.tilt[2])*env;
+    f.offset[0]-=.26*load+.13*advance+.13*feint-.052*sway;
+    f.offset[1]+=.17*load+.04*lift-.084*crouch+.23*feint+.075*settle;
+    modelScale+=-.14*load+.102*advance-.086*crouch+.19*feint;
+    for(let j=0;j<2;j++){
+      palms[j*3]+=(j?1:-1)*(.12*crouch+.055*feint);
+      palms[j*3+1]-=.17*crouch+.1*feint;
+      palms[j*3+2]+=.28*feint;
+      f.lids[j]*=1-.49*load-.23*crouch;
+    }
+    f.gaze[0]+=(side*.67*Math.sin(t*3.1)*(1-lock)-f.gaze[0])*env;
+    f.gaze[1]+=(.12*load-f.gaze[1])*env;
+    f.power*=1-beat(t,.34,1.28,6.49,6.78)+.52*feint;
+    for(let i=0;i<8;i++)reactionArms[i]=Math.max(reactionArms[i],.89*feint,.72*beat(t-.023*i,5.15,5.51,5.66,6.12));
+  }
+
   function cloakCoverage(t){
     const field=beat(t,.27,1.35,5.08,6.15);
-    return field*(.89+.045*Math.sin(t*4.1)+.026*Math.cos(t*8.3));
+    return (1-.4*beat(t,4,4.23,4.32,4.9))*field*(.89+.045*Math.sin(t*4.1)+.026*Math.cos(t*8.3));
   }
   function scenePose(name,t,side,env){
     const f=faceState,p=f.tilt,o=f.offset,g=f.gaze,l=f.lids,r=reactionArms;
@@ -1361,11 +1406,7 @@ function createShaderProgram(gl, vertex, fragment) {
         r[i]=beat(q,.42,.66,1.77,2.13)*(.88+.12*sin(20*t+i*.785));
       }
     }else if(name==='cloak'){
-      const vanish=cloakCoverage(t);
-      p[0]+=side*.57*sin(2*t)*env;p[2]-=.22*side*vanish;
-      o[0]-=.19*vanish;o[1]+=.14*vanish;
-      f.power*=1-beat(t,.34,1.28,6.49,6.78);narrow(.58*vanish);aim(side*sin(4*t),.25,env);
-      for(let i=0;i<8;i++)r[i]=.82*beat(t-.04*i,.16,.52,.56,1.04)+.83*beat(t-.025*i,5.02,5.57,5.8,6.25);
+      stalk(t,side,env);
     }else if(name==='aware'){
       const notice=beat(t,.03,.24,.42,.68),inspect=beat(t,.4,.96,1.97,2.52),nod=beat(t,2.43,2.61,2.64,2.97);
       const saccade=ramp(t,.98,1.08)-2*ramp(t,1.33,1.43)+ramp(t,1.66,1.77);
@@ -1429,7 +1470,7 @@ function createShaderProgram(gl, vertex, fragment) {
     nightmare:2.95,bored:2.62,copy:1.72,equalizer:2.42,
     return:1.78,escape:3.24,disco:6.4};
   const reactionArms=new Float32Array(8), expressionLED=new Float32Array(4);
-  const palms=new Float32Array(6);
+  const palms=new Float32Array(12);
   let act=null, idleDone=false, stareAt=Infinity;
   let idleBag=[], lastIdle='', beforeKnock=0, lastKnock=-Infinity, knockX=0, knockY=0;
   let strokeX=0,strokeY=0,strokeAt=-Infinity,strokeSign=0,strokeTurns=0,strokeDistance=0;
@@ -2588,6 +2629,35 @@ function createShaderProgram(gl, vertex, fragment) {
     };
     c.save();c.lineCap='round';
     if(name==='cloak'){
+      // Pin each pressure wave to its contact point as the body moves on.
+      for(let i=0;i<footfalls.length;i++){
+        const age=t-footfalls[i];
+        if(age<0||age>.52)continue;
+        const j=i%2?3:0,sign=i%2?1:-1;
+        act.footprints??=[];
+        const hit=act.footprints[i]??=point(.61*sign+palms[j],.5+palms[j+1],palms[j+2]+.13);
+        c.save();c.translate(hit[0],hit[1]);c.scale(1,.52);
+        const u=age/.52;
+        for(let k=0;k<2;k++){
+          const radius=unit*(.1+(.51-.15*k)*(1-(1-u)**3));
+          arc(0,0,radius,.22,5.97,unit*(.005+.01*(1-u)),k?'#ad91ff':'#88ecff',.68*(1-u)**2);
+        }
+        c.restore();
+      }
+      const rush=beat(t,3.96,4.18,4.23,4.71);
+      if(rush){
+        c.save();c.translate(cx,cy);
+        for(let i=0;i<32;i++){
+          c.rotate(Math.PI/16);
+          const seed=(i*.618034)%1;
+          c.globalAlpha=rush*(.12+.52*seed);
+          c.fillStyle=i%3?'#86deff':'#9482ff';
+          c.beginPath();c.moveTo(unit*(.62+.23*seed),0);
+          c.lineTo(unit*1.34,-unit*.009);c.lineTo(unit*1.08,unit*.008);c.fill();
+        }
+        c.restore();
+      }
+      if(!canvas.hidden){c.restore();return}
       const coverage=cloakCoverage(t);
       if(coverage<=0){
         clearFade();
@@ -2739,7 +2809,7 @@ function createShaderProgram(gl, vertex, fragment) {
     c.restore();
   }
   function renderAlloy(now,dt){
-    const scene=act&&scenes.includes(act.name)&&(act.name!=='cloak'||canvas.hidden)&&act.name!=='aware'&&!hero&&!dj&&!outro&&!nap&&!reduce.matches;
+    const scene=act&&scenes.includes(act.name)&&act.name!=='aware'&&!hero&&!dj&&!outro&&!nap&&!reduce.matches;
     if(!scene||act.name!=='cloak'||fadedLayer&&fadedLayer!==softwareCanvas)clearFade();
     const intro=!!hero,impact=(now-Math.max(lastTap,impactTime))*.001;
     const burst=impact>=0 && impact<1.03;
@@ -3254,7 +3324,7 @@ function createShaderProgram(gl, vertex, fragment) {
     in vec3 normal;
     in float part;
     uniform vec4 actuators[8];
-    uniform vec3 palms[2];
+    uniform vec3 palms[4];
     uniform vec2 collars[8];
     flat out float phase;
     flat out int material;
@@ -3303,10 +3373,12 @@ function createShaderProgram(gl, vertex, fragment) {
         bent.xy += piston.xy;
         if(sector==3) bent+=palms[0];
         if(sector==1) bent+=palms[1];
-      } else if (material==2 && (sector==1 || sector==3)) {
+        if(sector==5) bent+=palms[2];
+        if(sector==7) bent+=palms[3];
+      } else if (material==2 && (sector==1 || sector==3 || sector==5 || sector==7)) {
         // The telescoping link keeps its base in the socket as the hand folds in.
         float u=clamp(((abs(position.x)+abs(position.y))*.70710678-.65)/.238,0.,1.);
-        bent+=palms[sector==3 ? 0 : 1]*u;
+        bent+=palms[sector==3 ? 0 : sector==1 ? 1 : sector==5 ? 2 : 3]*u;
       } else if (material==3) {
         bent.xy += piston.xy*collars[sector].x/max(.0001,piston.w*.17);
       }
@@ -3406,7 +3478,8 @@ function createShaderProgram(gl, vertex, fragment) {
       float retreat=smoothstep(5.08,6.15,time);
       float front=mix(1.48,-1.48,smoothstep(.24,1.38,time)-retreat);
       float distanceToFront=point.y+.26*point.x+.43*field-front;
-      float cover=smoothstep(-.23,.23,distanceToFront);
+      float surge=smoothstep(3.97,4.22,time)*(1.-smoothstep(4.32,4.94,time));
+      float cover=smoothstep(-.23,.23,distanceToFront)*(1.-surge*(.38+.39*smoothstep(.1,.4,point.z))); 
       float edge=exp(-abs(distanceToFront)*19.0);
       vec3 warped=normalize(normal+.19*flow+.095*ripple);
       float rim=pow(1.-clamp(warped.z,0.,1.),2.7);
@@ -4754,8 +4827,8 @@ function createShaderProgram(gl, vertex, fragment) {
           if (part%3===2) shift = collars[sector*2];
           x += axes[sector][0]*shift;
           y += axes[sector][1]*shift;
-          if(part%3!==2 && (sector===1 || sector===3)){
-            const k=sector===3?0:3;
+          if(part%3!==2 && sector%2===1){
+            const k=sector===3?0:sector===1?3:sector===5?6:9;
             const u=part%3===0?1:Math.max(0,Math.min(1,((Math.abs(x)+Math.abs(y))*.70710678-.65)/.238));
             x+=palms[k]*u;y+=palms[k+1]*u;z+=palms[k+2]*u;
           }
