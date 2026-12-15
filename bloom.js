@@ -1339,10 +1339,6 @@ function createShaderProgram(gl, vertex, fragment) {
           const off=beat(age,0,.32,2.24+i*.16,2.52+i*.16);
           setLamp(i,[0,0,0],0,0,off);
         }
-        if(act.name==='signature'){
-          const pulse=beat(age-i*.1,1.12,1.48,1.91,2.57);
-          setLamp(i,[179,232,255],1.32,1,pulse);
-        }
         if(act.name==='heat'){
           const fire=beat(age,0,.88,1.4+i*.09,3.85+i*.07);
           setLamp(i,[255,48+117*fire,9],1.32,1,fire);
@@ -1567,7 +1563,7 @@ function createShaderProgram(gl, vertex, fragment) {
   // Reactions share the head pose, spring targets and facial display. DJ motion
   // owns these channels while a set or its exit is playing.
   // Each feature fits between the intro and the existing nine-second sleep cue.
-  const features=['overclock','blackout','cloak','signature','aware','repair','rain'];
+  const features=['overclock','blackout','cloak','aware','rain'];
   const scenes=[...features,'knock','handshake','heat','magnet','reflection','breathing'];
   const cue=String(window.location?.hash||'').slice(1);
   let previewCue=scenes.includes(cue)?cue:'', featureTurn=0;
@@ -1627,24 +1623,8 @@ function createShaderProgram(gl, vertex, fragment) {
     }
   });
   function scenePose(name,t,side,env){
-    if(name==='signature'){
-      const reach=beat(t,.08,.71,3.6,4.26);
-      const a=act.signatureOrigin??=signatureNode.getBoundingClientRect();
-      const b=bloom.getBoundingClientRect();
-      const x=a.left+a.width/2-b.left-b.width*.34;
-      const y=a.top+a.height/2-b.top-b.height*.34;
-      const length=Math.max(1,Math.hypot(x,y));
-      faceState.gaze[0]=reach*x/length;
-      faceState.gaze[1]=-reach*y/length;
-      reactionArms[3]=reach;
-      const pull=beat(t,.61,1.65,2.8,3.94);
-      signatureNode.style.transform='translate('+(-x*pull)+'px,'+(-y*pull)+'px) scale('+(1-.92*pull)+')';
-      signatureNode.style.opacity=1-ramp(pull,.71,1);
-      signatureNode.style.filter='drop-shadow(0 0 5px var(--accent))';
-      return;
-    }
     if(name==='rain'){
-      faceState.tilt[2]+=.18*Math.sin(24*t)*beat(t,4.92,5.07,5.34,5.68);
+      faceState.tilt[2]+=.18*Math.sin(24*t)*beat(t,7.26,7.44,7.65,8.05);
       return;
     }
     if(name==='heat'){
@@ -1704,16 +1684,6 @@ function createShaderProgram(gl, vertex, fragment) {
       lean(.087*fan);narrow(.42*beat(t,.55,.87,1.14,1.58));
       aim(0,0,env);f.power+=.52*fan;
       for(let i=0;i<8;i++)r[i]=fan*(.68+.32*cos(8*t-i*Math.PI*.5));
-    }else if(name==='repair'){
-      const jam=beat(t,.14,.34,.78,1.05),look=beat(t,.81,1.08,1.44,1.66),lock=beat(t,1.49,1.72,1.77,2.06);
-      const tick=Math.floor(t*13);
-      p[2]+=.23*jam+.055*sin(tick*13)*jam-.24*look+.12*lock;
-      p[1]+=.24*jam-.18*look;aim(.93*look,.56*look,env);
-      l[1]*=1-.95*jam;narrow(.74*lock);
-      r[1]=.97*beat(t,.06,.29,1.6,1.81);
-      r[3]=.83*look;r[4]=r[0]=.82*lock;
-      palms[0]=.52*lock;palms[1]=-.27*lock;palms[2]=.59*lock;
-      lean(-.064*jam+.04*lock);
     }
   }
   function sceneLights(now){
@@ -1723,10 +1693,6 @@ function createShaderProgram(gl, vertex, fragment) {
       if(act.name==='overclock'){
         const heat=beat(t-.044*((10-i)%8),.21,.92,1.68,2.26);
         setLamp(i,fadeColor([255,52,3],[255,224,150],.5+.5*Math.cos(i*.785-14*t)),1.3,1,heat);
-      }else if(act.name==='repair'){
-        const pulse=beat(t,.1,.29,.79,1.11);
-        if((Math.floor(t*14)+i)%3===0)setLamp(i,[34,42,63],1,0,pulse);
-        setLamp(i,[84,255,207],1,1,beat(t-.047*i,1.58,1.73,1.84,2.13));
       }else if(act.name==='cloak'){
         const restart=i<8?beat(t-i*.043,6.15,6.204,6.216,6.31):0;
         setLamp(i,i===8?[205,241,255]:[71,113,182],.9,.58,.22*beat(t,.15,.54,5.18,6.15)+.53*restart);
@@ -1734,7 +1700,7 @@ function createShaderProgram(gl, vertex, fragment) {
       else if(act.name==='handshake')setLamp(i,spectrumAt((t*.75+i/8)%1),1.24,1,beat(t,0,.28,1.85,2.51));
     }
   }
-  const acts={blackout:4.1,signature:4.4,rain:7.2,heat:4.6,magnet:5,reflection:5,breathing:5,overclock:2.89,cloak:6.86,aware:3.15,repair:2.65,handshake:2.61,orbit:2.32,swell:2.32,cascade:2.32,draw:2.32,stamp:2.32,echo:2.32,knock:1.81,happy:1.85,dizzy:3.2,sneeze:2.48,shy:3.15,
+  const acts={blackout:4.1,rain:10.5,heat:4.6,magnet:5,reflection:5,breathing:5,overclock:2.89,cloak:6.86,aware:3.15,handshake:2.61,orbit:2.32,swell:2.32,cascade:2.32,draw:2.32,stamp:2.32,echo:2.32,knock:1.81,happy:1.85,dizzy:3.2,sneeze:2.48,shy:3.15,
     nightmare:2.95,bored:2.62,copy:1.72,equalizer:2.42,
     return:1.78,escape:3.24,disco:6.4};
   const reactionArms=new Float32Array(8), expressionLED=new Float32Array(4);
@@ -2978,6 +2944,185 @@ function createShaderProgram(gl, vertex, fragment) {
   function clearFade(){
     if(fadedLayer){fadedLayer.style.opacity='';fadedLayer=null}
   }
+  function rainPass(c,size,t,source,point,unit){
+    // Distances are measured in shell radii. Drops conserve volume on contact.
+    if(!act.water || act.water.snapshot.width!==size){
+      const soft=document.createElement('canvas');
+      soft.width=soft.height=Math.min(180,Math.ceil(size/4));
+      const snapshot=document.createElement('canvas');
+      snapshot.width=snapshot.height=size;
+      act.water={time:0,next:0,air:[],beads:[],mist:[],soft,pen:soft.getContext('2d'),
+        snapshot,frame:snapshot.getContext('2d')};
+    }
+    const water=act.water;
+    const {air,beads,mist,soft,pen}=water;
+    const tilt=Math.max(-.62,Math.min(.62,gesture.roll));
+    const shake=beat(t,7.26,7.44,7.65,8.05);
+    const wind=.12+.15*Math.sin(t*1.7)+tilt;
+    function sprayAt(x,y,r,count){
+      for(let i=0;i<count && mist.length<72;i++){
+        mist.push({x,y,vx:(Math.random()-.5)*unit*2.2,vy:-unit*(.1+Math.random()*.83),
+          size:r*(.11+.21*Math.random()),life:.18+.15*Math.random()});
+      }
+    }
+    function spawn(){
+      const radius=.012+.026*Math.random()**2;
+      // Front impacts and glancing drops on the outer sleeves.
+      const arm=Math.random()<.24?Math.floor(Math.random()*8):-1;
+      let x,y,z;
+      if(arm<0){
+        const angle=Math.random()*Math.PI*2;
+        const radial=.56*Math.sqrt(Math.random());
+        x=radial*Math.cos(angle);
+        y=radial*Math.sin(angle);
+        if(Math.random()<.19){
+          x=(Math.random()<.5?-1:1)*(.12+.1*Math.random());
+          y=.12+Math.random()*.16;
+        }
+        z=frontSurfaceZ(x,y);
+      }else{
+        const [ax,ay]=axes[arm];
+        const cross=(Math.random()-.5)*.22;
+        x=ax*.84-ay*cross;
+        y=ay*.84+ax*cross;
+        z=.17;
+      }
+      air.push({x,y,z,arm,r:radius,fall:-size*.94,velocity:unit*(3.8+Math.random()*2.3)});
+    }
+    function project(d){
+      if(d.arm<0)return point(d.x,d.y,d.z);
+      const [ax,ay]=axes[d.arm];
+      return point(d.x+ax*travel[d.arm],d.y+ay*travel[d.arm],d.z);
+    }
+    function step(dt){
+      while(water.next<=water.time && water.next<7.08){
+        spawn();
+        water.next+=.021+Math.random()*.043;
+      }
+      for(let i=air.length-1;i>=0;i--){
+        const d=air[i];
+        d.velocity+=unit*5.8*dt;
+        d.fall+=d.velocity*dt;
+        if(d.fall<0)continue;
+        air.splice(i,1);
+        const [x,y]=project(d);
+        sprayAt(x,y,d.r*unit,3);
+        if(beads.length<84)beads.push({...d,vx:wind*.05,vy:-.12,age:0,pin:.018+.011*Math.random(),trail:[]});
+      }
+      for(let i=beads.length-1;i>=0;i--){
+        const d=beads[i];
+        d.age+=dt;
+        const mobile=ramp(d.r+.003*d.age,d.pin,d.pin+.014);
+        const gravityX=rotation[1]+tilt*.58;
+        const gravityY=rotation[4];
+        const impulse=shake*17*Math.sin(t*24);
+        d.vx+=dt*(impulse-2.8*mobile*gravityX-8*d.vx);
+        d.vy+=dt*(-3.4*mobile*gravityY-7*d.vy);
+        d.x+=dt*d.vx;
+        d.y+=dt*d.vy;
+        if(d.arm<0)d.z=Math.sqrt(Math.max(0,.628**2-d.x*d.x-d.y*d.y))/1.68;
+        const outside=d.arm<0?Math.hypot(d.x,d.y)>.594:
+          Math.abs(d.x*axes[d.arm][1]-d.y*axes[d.arm][0])>.15 || Math.abs(Math.hypot(d.x,d.y)-.84)>.13;
+        if(outside || shake>.58 && Math.abs(d.vx)>.37){
+          const [x,y]=project(d);
+          sprayAt(x,y,d.r*unit,4);
+          beads.splice(i,1);
+          continue;
+        }
+        for(let j=0;j<i;j++){
+          const other=beads[j];
+          if(d.arm!==other.arm || Math.hypot(d.x-other.x,d.y-other.y)>d.r+other.r)continue;
+          const volume=d.r**3+other.r**3;
+          const weight=d.r**3/volume;
+          for(const k of ['x','y','vx','vy'])other[k]+=(d[k]-other[k])*weight;
+          other.r=Math.cbrt(volume);
+          beads.splice(i,1);
+          break;
+        }
+      }
+      for(let i=mist.length-1;i>=0;i--){
+        const p=mist[i];
+        p.life-=dt;
+        p.vy+=dt*unit*5;
+        p.x+=dt*p.vx;
+        p.y+=dt*p.vy;
+        if(p.life<=0)mist.splice(i,1);
+      }
+    }
+    water.time=Math.max(water.time,t-.08);
+    water.next=Math.max(water.next,water.time-.08);
+    while(water.time<t){
+      const dt=Math.min(1/90,t-water.time);
+      step(dt);
+      water.time+=dt;
+    }
+    // Copy the WebGL surface once per wet frame, then reuse it for every lens.
+    const {snapshot,frame}=water;
+    frame.clearRect(0,0,size,size);
+    frame.drawImage(source,0,0,size,size);
+    pen.clearRect(0,0,soft.width,soft.height);
+    pen.drawImage(snapshot,0,0,soft.width,soft.height);
+    c.save();
+    c.lineCap='round';
+    c.strokeStyle='#bcdef8';
+    for(const d of air){
+      const [x,y]=project(d);
+      const px=x+d.fall*wind*.16,py=y+d.fall;
+      const length=d.velocity*.012;
+      c.globalAlpha=.17+4*d.r;
+      c.lineWidth=Math.max(.7,unit*d.r*.27);
+      c.beginPath();c.moveTo(px,py);c.lineTo(px-length*wind*.16,py-length);c.stroke();
+    }
+    c.fillStyle='#dbf6ff';
+    for(const p of mist){
+      c.globalAlpha=Math.min(.8,p.life*3);
+      c.beginPath();c.arc(p.x,p.y,p.size,0,Math.PI*2);c.fill();
+    }
+    const fade=1-ramp(t,8.36,10.45);
+    for(const d of beads){
+      const [x,y]=project(d);
+      const radius=unit*d.r*(1+.21*Math.exp(-d.age*23))*fade;
+      if(radius<.65)continue;
+      const stretch=1+Math.min(.7,Math.abs(d.vy)*.9);
+      const last=d.trail.at(-1);
+      if(!last || Math.hypot(d.x-last.x,d.y-last.y)>.012){
+        d.trail.push({x:d.x,y:d.y,z:d.z,arm:d.arm});
+        if(d.trail.length>9)d.trail.shift();
+      }
+      c.globalAlpha=.13*fade;
+      c.lineWidth=radius*.36;
+      c.beginPath();
+      for(const p of d.trail)c.lineTo(...project(p));
+      c.stroke();
+      c.save();
+      c.translate(x,y);
+      c.scale(1,stretch);
+      c.beginPath();c.arc(0,0,radius,0,Math.PI*2);c.clip();
+      // The convex center magnifies the live visor. The wider, defocused
+      // sample carries LED light over the curved perimeter of the drop.
+      for(const layer of [soft,snapshot]){
+        const sharp=layer===snapshot;
+        const k=layer.width/size;
+        const sample=radius*(sharp?.67:2.35);
+        const offset=sharp?.21:-.42;
+        c.globalAlpha=sharp?.71:.94;
+        c.drawImage(layer,(x-sample+radius*offset)*k,(y-sample-radius*offset)*k,
+          sample*2*k,sample*2*k,-radius,-radius,radius*2,radius*2);
+      }
+      const lens=c.createRadialGradient(0,-radius*.14,radius*.1,0,0,radius);
+      lens.addColorStop(0,'rgba(15,29,48,.04)');
+      lens.addColorStop(.72,'rgba(0,8,19,.30)');
+      lens.addColorStop(1,'rgba(182,227,255,.54)');
+      c.fillStyle=lens;c.globalAlpha=.87;c.fill();
+      c.strokeStyle='#defaff';c.lineWidth=Math.max(.6,radius*.16);
+      c.beginPath();c.arc(0,0,radius*.73,3.67,4.62);c.stroke();
+      c.globalAlpha=.49;
+      c.beginPath();c.arc(0,0,radius*.84,.69,1.65);c.stroke();
+      c.restore();
+    }
+    c.restore();
+  }
+
   function sceneArt(c,size,now){
     const name=act.name,t=(now-act.start)*.001;
     const source=canvas.hidden?softwareCanvas:canvas;
@@ -2987,6 +3132,10 @@ function createShaderProgram(gl, vertex, fragment) {
       const f=unit/(1-(m[2]*x+m[5]*y+m[8]*z)/cameraDistance);
       return [cx+f*(m[0]*x+m[3]*y+m[6]*z),cy-f*(m[1]*x+m[4]*y+m[7]*z)];
     };
+    if(name==='rain'){
+      rainPass(c,size,t,source,point,unit);
+      return;
+    }
     const arc=(x,y,r,a,b,w,col,alpha)=>{
       c.globalAlpha=Math.min(1,Math.max(0,alpha));c.strokeStyle=col;c.lineWidth=w;
       c.beginPath();c.arc(x,y,r,a,b);c.stroke();
@@ -3041,37 +3190,6 @@ function createShaderProgram(gl, vertex, fragment) {
       c.drawImage(source,0,0,w,h);
       fadedLayer=source;
       source.style.opacity=String(1-.91*coverage);
-    }else if(name==='repair'){
-      const k=beat(t,.14,.33,.77,1.06);
-      if(k>0){
-        const w=size,h=size,tick=Math.floor(t*13);
-        for(let i=0;i<16;i++){
-          const a=Math.floor(i*source.height/16),b=Math.floor((i+1)*source.height/16);
-          const delta=.118*Math.sin(i*38+tick*4)*(i%3===0?1:.24);
-          c.globalAlpha=.9*k;
-          c.drawImage(source,0,a,source.width,b-a,delta*unit*k,a*h/source.height,w,(b-a)*h/source.height+.4);
-        }
-        c.globalCompositeOperation='source-atop';
-        const crest=cy+unit*(2*(t%.5)/.5-1);
-        const sheen=c.createLinearGradient(0,crest-unit*.38,0,crest+unit*.38);
-        sheen.addColorStop(0,'#ff004066');
-        sheen.addColorStop(.49,'#daffff');
-        sheen.addColorStop(.53,'#48efff');
-        sheen.addColorStop(1,'#18e7ff66');
-        c.fillStyle=sheen;c.globalAlpha=.85;c.fillRect(0,0,size,size);
-        c.globalCompositeOperation='source-over';
-      }
-      {
-        const heal=beat(t,1.56,1.74,1.86,2.44);
-        if(heal){
-          const [x,y]=point(.55,.55,.11);
-          for(let i=0;i<18;i++){
-            const a=i*2.4,d=unit*(.11+.29*(1-heal))*(.7+.27*Math.cos(i));
-            c.globalAlpha=heal;c.fillStyle=i%3?'#63ffd5':'#f6ffff';
-            c.fillRect(x+d*Math.cos(a),y+d*Math.sin(a),unit*.024,unit*.024);
-          }
-        }
-      }
     }else if(name==='knock'){
       for(let j=0;j<2;j++){
         const age=t-(j?.97:.39);
@@ -4475,36 +4593,10 @@ function createShaderProgram(gl, vertex, fragment) {
         vec3 dark=color.rgb*(.014+.986*visorMask)+vec3(.46,.68,.96)*line*(.12+rim);
         color.rgb=mix(color.rgb,dark,surfaceFx.y);
       }
-      if(surfaceFx.w>0.){
-        float fracture=local.x+.32+.15*local.y+.03*sin(local.y*44.)+.012*sin(local.y*103.);
-        float crack=bell(fracture,.006)+.37*bell(fracture,.021);
-        float seal=smoothstep(.06,1.2,weather.w)-smoothstep(1.25,2.19,weather.w);
-        float edge=local.y+.62-1.08*smoothstep(1.2,2.3,weather.w);
-        color.rgb+=surfaceFx.w*crack*smoothstep(-.06,.0,edge)*(1.-smoothstep(.38,.46,local.y))*
-          (vec3(.12,.68,.96)*seal+vec3(.78,1.,1.)*bell(edge,.058));
-      }
       if(weather.x<0.){
         float plume=sin(local.y*31.+weather.w*8.+sin(local.x*21.-weather.w*3.));
         float edge=bell(abs(local.x)-.49+.022*plume,.09);
         color.rgb+=vec3(1.,.22,.04)*(-weather.x)*edge*(.18+.1*plume);
-      }
-      if(weather.x>0.){
-        vec2 rain=local.xy;
-        rain.x+=rain.y*weather.z;
-        rain.y+=weather.y*.15;
-        vec2 cell=floor(rain*11.);
-        float seed=fract(sin(dot(cell,vec2(42.3,75.1)))*4375.53);
-        vec2 uv=fract(rain*11.)-.5;
-        uv.x+=.16*sin(seed*89.);
-        uv.y+=.19*sin(seed*25.+weather.y*1.4);
-        uv.y*=.72;
-        float radius=.039+.123*seed;
-        float lens=1.-smoothstep(radius-.012,radius+.012,length(uv));
-        vec3 refracted=refract(vec3(0.,0.,-1.),normalize(vec3(uv/radius,1.)),.75);
-        float reflectedInk=texture(pageMirror,clamp(.5+N.xy*.38+refracted.xy,.001,.999)).r;
-        vec3 drop=color.rgb*.56+vec3(.21,.39,.58)*smoothstep(-radius,radius,-uv.y)+.55*reflectedInk;
-        drop+=vec3(.83,.94,1.)*bell(length(uv-vec2(-.33,.39)*radius),.034);
-        color.rgb=mix(color.rgb,drop,lens*weather.x);
       }
       if(thermalView){
         float hot=max(base.r,max(base.g,base.b));
@@ -5294,12 +5386,12 @@ function createShaderProgram(gl, vertex, fragment) {
       gl.uniform2f(u.cloakState,cloakAmount,cloakTime);
       gl.uniform1i(u.thermalView,thermalActive()?1:0);
       const age=act?(performance.now()-act.start)*.001:0;
-      const rain=act?.name==='rain'?beat(age,0,.62,5.04,5.68):act?.name==='heat'?-beat(age,.2,1.08,2.31,4.34):0;
+      const heatWave=act?.name==='heat'?-beat(age,.2,1.08,2.31,4.34):0;
       const blackout=act?.name==='blackout'?beat(age,0,.32,2.1,3.48):0;
       const reflection=hero||dj||nap||thermalActive()?0:act?.name==='reflection'?.68:.105;
       gl.uniform1i(u.pageMirror,5);
-      gl.uniform4f(u.weather,rain,age+3*ramp(age,5.02,5.62),gesture.roll,age);
-      gl.uniform4f(u.surfaceFx,reflection,blackout,ramp(age,.47,2.21),act?.name==='repair'?1:0);
+      gl.uniform4f(u.weather,heatWave,age+3*ramp(age,5.02,5.62),gesture.roll,age);
+      gl.uniform4f(u.surfaceFx,reflection,blackout,ramp(age,.47,2.21),0);
       gl.uniform4fv(u.studio,studio);gl.uniform4fv(u.optics,optics);gl.uniform4fv(u.storm,storm);gl.uniform4fv(u.eclipse,eclipse);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.uniform1f(u.layer,0);
@@ -5994,11 +6086,6 @@ function createShaderProgram(gl, vertex, fragment) {
     if(outro && (reduce.matches || now-outro.start>=2900)) finishOutro(reduce.matches);
     updateSystems(now,dt);
     updateBeat(now);
-    if((act?.name!=='signature'||hero||dj||nap) && signatureNode.style.opacity){
-      signatureNode.style.removeProperty('opacity');
-      signatureNode.style.removeProperty('transform');
-      signatureNode.style.removeProperty('filter');
-    }
     updateGrip(now,dt);
     constrainMascotPosition();
     animateFace(now,reduce.matches ? 0 : elapsed,dt);
