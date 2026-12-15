@@ -667,11 +667,12 @@ function createShaderProgram(gl, vertex, fragment) {
     const t=3*Math.max(0,(age-1.10)/1.90);
     const fluid=openingID===11,ink=openingID===12;
     const u=ink?ramp(t,2.12,2.9):fluid?ramp(t,1.86,2.98):Math.max(0,Math.min(1,(t-1.88)/1.10));
-    // Quintic easing makes both position and acceleration continuous at rest.
-    const glide=fluid||ink?u:u*u*u*(10+u*(-15+6*u));
+    // Zero velocity and acceleration at either end of the camera track.
+    const glide=u*u*u*(10+u*(-15+6*u));
     const arc=4*glide*(1-glide);
-    const x=hero.x*(1-glide)+(fluid?hero.lift*.47*arc*Math.cos(4*glide):0);
-    const y=hero.y*(1-glide)-hero.lift*arc*(ink?.17:fluid?1.26:1);
+    const drift=arc*arc*hero.lift;
+    const x=hero.x*(1-glide)+drift*(fluid?.38:ink?-.21:.23);
+    const y=hero.y*(1-glide)-drift*(ink?.37:fluid?.94:.69);
     // Pull out from the eye line before the original flight to the bottom center.
     const close=fluid?1-ramp(t,.22,1.32)+.105*beat(t,1.33,1.56,1.58,1.96):
       ink?1-.44*ramp(t,.31,.79)-.32*ramp(t,.83,1.32)-.24*ramp(t,.23,1.38)+.12*beat(t,1.5,1.69,1.72,2.04):
@@ -681,7 +682,7 @@ function createShaderProgram(gl, vertex, fragment) {
     modelScale=.71+.12*ramp(t,2.22,2.85);
     const surface=canvas.hidden ? softwareCanvas : canvas;
     const pull=fluid?.076*beat(t,.52,.86,.9,1.32)-.052*beat(t,1.33,1.52,1.57,1.94):0;
-    const bank=ink?-.085*beat(t,.44,.58,.99,1.18)+.063*beat(t,1.61,1.69,1.77,2.04):0;
+    const bank=(ink?-.044:.054)*arc*arc;
     surface.style.transform=u===1?'':'translate3d('+x+'px,'+y+'px,0) rotate('+bank+'rad) scale('+scale*(1+pull)+','+scale/(1+pull)+')';
   }
   let openingPrepared=false;
@@ -767,7 +768,7 @@ function createShaderProgram(gl, vertex, fragment) {
       faceState.gaze[i]*=1-hold;
     }
     const kick=introImpulse(bootAge-1.49);
-    const landing=introImpulse(bootAge-2.54);
+    const landing=introImpulse(bootAge-2.76);
     faceState.tilt[1]+=.105*kick-.082*landing;
     faceState.offset[1]-=.052*landing;
   }
@@ -4334,7 +4335,7 @@ function createShaderProgram(gl, vertex, fragment) {
       }
       // A narrow strip light bends around the curved shell and splits at bevels.
       if(introTime>.61 && introTime<1.21){
-        float flash=.62*bell(introTime-.666,.034)+.78*bell(introTime-.855,.046)+.66*bell(introTime-1.08,.052);
+        float flash=.32*bell(introTime-.666,.041)+.48*bell(introTime-.855,.057)+.71*bell(introTime-1.08,.075);
         float sweep=smoothstep(.62,1.15,introTime);
         float seam=local.y-.21*local.x+.14*N.y+.24-.54*sweep;
         float streak=bell(seam,.019)+.26*bell(seam,.086);
@@ -5554,7 +5555,7 @@ function createShaderProgram(gl, vertex, fragment) {
         blueEdge+=shine*(.15+openingColors[2]*(1-mix)+openingColors[5]*mix);
       }
       if(hero && bootAge>.61 && bootAge<1.21 && !glasses){
-        const flash=.62*bell(bootAge-.666,.034)+.78*bell(bootAge-.855,.046)+.66*bell(bootAge-1.08,.052);
+        const flash=.32*bell(bootAge-.666,.041)+.48*bell(bootAge-.855,.057)+.71*bell(bootAge-1.08,.075);
         const seam=y-.21*x+.14*ny+.24-.54*ramp(bootAge,.62,1.15);
         const streak=255*flash*(bell(seam,.019)+.26*bell(seam,.086))*(.36+.64*rim);
         const blend=ramp(x,-.35,.35);
