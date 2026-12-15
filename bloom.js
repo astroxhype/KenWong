@@ -689,13 +689,7 @@ function createShaderProgram(gl, vertex, fragment) {
     bootStart=-Infinity;bootAge=4;bootEyes=shellReveal=1;modelScale=.83;
     if(!hero)return;
     hero=null;
-    bloom.classList.remove('on-stage','corner-perch');
-    if(!reduce.matches && !previewCue){
-      cornerExitAt=performance.now()+3000;
-      roamX=bloom.clientWidth*.12;
-      roamY=bloom.clientWidth*.34;
-      bloom.style.translate=roamX+'px '+roamY+'px';
-    }
+    bloom.classList.remove('on-stage');
     canvas.style.transform='';
     if(softwareCanvas)softwareCanvas.style.transform='';
     if(paint){
@@ -753,21 +747,6 @@ function createShaderProgram(gl, vertex, fragment) {
     surface.style.transform=remaining===0?'':'translate3d('+x+'px,'+y+'px,0) scale('+scale+')';
   }
   let openingPrepared=false;
-  let cornerExitAt=Infinity;
-  function leaveCorner(now){
-    if(!Number.isFinite(cornerExitAt))return false;
-    if(held || dj || act || reduce.matches || previewCue){
-      cornerExitAt=Infinity;
-      return false;
-    }
-    const t=Math.max(0,Math.min(1,(now-cornerExitAt)/1750));
-    const remaining=1-t*t*t*(10+t*(-15+6*t));
-    const size=bloom.clientWidth;
-    roamX=Math.min(roamBounds.right,Math.max(roamBounds.left,size*.12*remaining*remaining));
-    roamY=Math.min(roamBounds.bottom,Math.max(roamBounds.top,size*.34*remaining));
-    if(t===1)cornerExitAt=Infinity;
-    return true;
-  }
   window.addEventListener('ken-prepare',()=>{
     openingPrepared=true;
     activate();
@@ -776,7 +755,7 @@ function createShaderProgram(gl, vertex, fragment) {
   },{once:true});
   window.addEventListener('ken-start',event=>{
     if(reduce.matches || dj || held)return;
-    bloom.classList.add('on-stage','corner-perch');
+    bloom.classList.add('on-stage');
     if(!openingPrepared)pickOpening();
     openingPrepared=false;
     bootStart=event.detail;
@@ -1241,8 +1220,8 @@ function createShaderProgram(gl, vertex, fragment) {
       return;
     }
     const carrying=(held && dragged && !grip.rotate)||now-grip.dropped<650;
-    const vx=carrying?grip.velocityX:roamVelocity;
-    const vy=carrying?grip.velocityY:roamVelocityY;
+    const vx=carrying?grip.velocityX:0;
+    const vy=carrying?grip.velocityY:0;
     const speed=Math.hypot(vx,vy);
     const braking=brakeSpeed>28?ramp((brakeSpeed-speed)/Math.max(dt,.1),.12,1.05):0;
     brakeLevel=Math.max(braking,brakeLevel*Math.exp(-dt/230));
@@ -1578,16 +1557,9 @@ function createShaderProgram(gl, vertex, fragment) {
     const f=faceState;
     const brace=beat(t,.04,.61,5.52,6.54);
     const turn=ramp(t,1.35,1.94)-ramp(t,4.92,5.43);
-    const shift=ramp(t,2.35,3.23);
     const moving=beat(t,2.24,2.56,3.09,3.44);
     const resolve=beat(t,5.57,5.90,6.27,6.75);
-    act.cloakOrigin??=roamX;
-    const rightSpace=roamBounds.right-act.cloakOrigin;
-    const leftSpace=act.cloakOrigin-roamBounds.left;
-    const direction=side>0 ? (rightSpace>=leftSpace*.55?1:-1) : (leftSpace>=rightSpace*.55?-1:1);
-    const step=Math.min(bloom.clientWidth*.32,Math.max(0,direction>0?rightSpace:leftSpace));
-    roamX=act.cloakOrigin+direction*step*shift;
-
+    const direction=side;
     f.tilt[0]+=(direction*.24*turn-f.tilt[0])*env;
     f.tilt[1]+=(.17*brace-f.tilt[1])*env;
     f.tilt[2]+=(direction*.046*moving-f.tilt[2])*env;
@@ -2223,7 +2195,7 @@ function createShaderProgram(gl, vertex, fragment) {
     if(nearBottomDock() && !held && !act && now-stareAt>=5000 && idle<9000){
       stareAt=Infinity;idleDone=true;react(featureTurn++%2?'shy':'aware',now);
     }
-    if(nearBottomDock() && !act && !held && !idleDone && idle>=4600 && idle<(openingID>=11?6400:5200) && stareAt===Infinity && !roamDuration && !hero && !nap && !waking){
+    if(nearBottomDock() && !act && !held && !idleDone && idle>=4600 && idle<(openingID>=11?6400:5200) && stareAt===Infinity && !hero && !nap && !waking){
       idleDone=true;react(chooseAntic(),now);
     }
 
@@ -2293,7 +2265,6 @@ function createShaderProgram(gl, vertex, fragment) {
         r[2]=.72*env;break;
       case 'escape': {
         const run=beat(t,0,1.76,2.03,2.45);
-        escapeShift=-Math.min(innerWidth*.32,bloom.clientWidth*.78)*(run-.14*beat(t,2.31,2.48,2.49,2.97));
         p[2]-=run*.53;p[0]-=.42*run;o[1]+=.102*Math.abs(sin(t*8))*run;
         for(let i=0;i<8;i++)r[i]=run*(.5+.5*sin(t*15-i*2));break;
       }
@@ -2303,11 +2274,9 @@ function createShaderProgram(gl, vertex, fragment) {
     }
   }
 
-  let roamX=0, roamVelocity=0, roamTarget=0, roamDuration=0, nextRoam=0;
-  let roamY=0, roamTargetY=0, roamVelocityY=0, previousRoamY=0;
+  let roamX=0;
+  let roamY=0, previousRoamY=0;
   let roamBounds={left:0,right:0,top:0,bottom:0};
-  let roamStride=0, roamHeading=0, roamArrival=false, returningHome=false;
-  let lastRoamFrame=0, distanceWalked=0;
   function nearBottomDock(){
     return roamY>=roamBounds.bottom-bloom.clientWidth*.62;
   }
@@ -2320,82 +2289,19 @@ function createShaderProgram(gl, vertex, fragment) {
     const height=bloom.clientHeight||width;
     const dockX=bloom.offsetLeft??innerWidth-width;
     const dockY=bloom.offsetTop??innerHeight-height;
-    const left=x-dockX;
-    const bottom=Math.max(y-dockY,y+h-height-dockY);
+    const inset=8;
+    const left=x+inset-dockX;
+    const bottom=Math.max(y-dockY,y+h-height-inset-dockY);
     const signatureBottom=document.querySelector('.signature')?.getBoundingClientRect().bottom??y;
     const top=Math.min(bottom,Math.max(y,signatureBottom+8)-dockY);
-    roamBounds={left,right:Math.max(left,x+w-width-dockX+width*.12),top,bottom:bottom+height*.34};
+    roamBounds={left,right:Math.max(left,x+w-width-inset-dockX+width*.12),top,bottom:bottom+height*.34};
   }
 
-  function updateRoaming(now){
+  function constrainMascotPosition(){
     updateRoamBounds();
     const {left,right,top,bottom}=roamBounds;
-    const span=right-left,depth=bottom-top;
-    const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
-    const dt=Math.max(0,Math.min(.05,(now-lastRoamFrame)*.001));
-    lastRoamFrame=now;
-    roamX=clamp(roamX,left,right);
-    roamY=clamp(roamY,top,bottom);
-    roamStride=0;
-    if(leaveCorner(now))return;
-    if(document.hidden||reduce.matches||dj||outro||hero||flight.active||held||nap||waking){
-      roamDuration=0;
-      roamVelocity=roamVelocityY=0;
-      roamArrival=false;
-      nextRoam=now+850;
-      if(hero)roamX=roamY=0;
-      return;
-    }
-    if(act||previewCue||now<readingUntil){
-      if(roamDuration)nextRoam=now+1000;
-      roamDuration=0;
-      roamVelocity=roamVelocityY=0;
-      return;
-    }
-    const quiet=now-Math.max(lastInput,readingUntil);
-    const energy=1-ramp(quiet,3800,7800);
-    const homeX=clamp(0,left,right),homeY=clamp(0,top,bottom);
-    if(!roamDuration){
-      if(now<nextRoam||now-gesture.at<850||Math.max(span,depth)<8)return;
-      returningHome=Math.hypot(roamX-homeX,roamY-homeY)>4;
-      if(!returningHome&&quiet>6400)return;
-      const direction=homeX-left>=right-homeX?-1:1;
-      roamTarget=returningHome?homeX:homeX+direction*Math.max(homeX-left,right-homeX)*(.12+.82*Math.random());
-      roamTargetY=returningHome?homeY:homeY-(homeY-top)*(.15+.44*Math.random());
-      roamDuration=1;
-      roamArrival=!returningHome&&Math.random()<.25;
-    }
-    roamTarget=clamp(roamTarget,left,right);
-    roamTargetY=clamp(roamTargetY,top,bottom);
-    const dx=roamTarget-roamX,dy=roamTargetY-roamY;
-    const gap=Math.hypot(dx,dy);
-    const speed=Math.max(100,Math.max(span,depth)*(.25+.25*energy));
-    // Ease into the target proportionally within the final few pixels.
-    const desired=gap?Math.min(speed,gap*3.7)/gap:0;
-    const ease=1-Math.exp(-dt*7);
-    roamVelocity+=(dx*desired-roamVelocity)*ease;
-    roamVelocityY+=(dy*desired-roamVelocityY)*ease;
-    const oldX=roamX,oldY=roamY;
-    const stepX=roamVelocity*dt,stepY=roamVelocityY*dt;
-    roamX=clamp(roamX+(Math.sign(stepX)===Math.sign(dx)&&Math.abs(stepX)>Math.abs(dx)?dx:stepX),left,right);
-    roamY=clamp(roamY+(Math.sign(stepY)===Math.sign(dy)&&Math.abs(stepY)>Math.abs(dy)?dy:stepY),top,bottom);
-    if(roamX===roamTarget)roamVelocity=0;
-    if(roamY===roamTargetY)roamVelocityY=0;
-    distanceWalked+=Math.hypot(roamX-oldX,roamY-oldY);
-    const velocity=Math.hypot(roamVelocity,roamVelocityY);
-    roamStride=Math.min(1,velocity/speed);
-    roamHeading=velocity?roamVelocity/velocity:0;
-    if(gap<.7&&velocity<4){
-      roamX=roamTarget;
-      roamY=roamTargetY;
-      roamDuration=0;
-      roamVelocity=roamVelocityY=0;
-      if(nearBottomDock()&&roamArrival&&!idleDone&&quiet<5700){
-        idleDone=true;
-        react(chooseAntic(),now);
-      }
-      nextRoam=now+(returningHome?7300+Math.random()*5000:7400+Math.random()*2400);
-    }
+    roamX=Math.max(left,Math.min(right,roamX));
+    roamY=Math.max(top,Math.min(bottom,roamY));
   }
 
   function noteInput(now) {
@@ -2708,15 +2614,6 @@ function createShaderProgram(gl, vertex, fragment) {
     sleepPose(now);
     wakePose(now);
     if(shake || mainPage.style.translate) mainPage.style.translate=shake ? shake+'px '+(-shake*.48)+'px' : '';
-    if(roamStride){
-      const stride=distanceWalked*.047;
-      faceState.gaze[0]+=(roamHeading*.69-faceState.gaze[0])*.62*roamStride;
-      faceState.gaze[1]+=(.16-faceState.gaze[1])*.38*roamStride;
-      faceState.tilt[0]+=.34*roamHeading*roamStride;
-      faceState.tilt[2]+=.11*Math.sin(stride)*roamStride;
-      faceState.offset[1]+=(.028+.044*Math.abs(Math.sin(stride)))*roamStride;
-      for(let i=0;i<8;i++)reactionArms[i]=Math.max(reactionArms[i],.58*roamStride*(.5+.5*Math.cos(stride+i*Math.PI*.5)));
-    }
     const shift=Math.max(roamBounds.left,Math.min(roamBounds.right,roamX+escapeShift));
     if(shift!==previousShift||roamY!==previousRoamY||(!shift&&!roamY&&bloom.style.translate)){
       const translation=shift||roamY?shift+'px '+roamY+'px':'';
@@ -5894,7 +5791,7 @@ function createShaderProgram(gl, vertex, fragment) {
     updateSystems(now,dt);
     updateBeat(now);
     updateGrip(now,dt);
-    updateRoaming(now);
+    constrainMascotPosition();
     animateFace(now,reduce.matches ? 0 : elapsed,dt);
     updateFlight(now,dt);
     if (flight.active && flight.reached) {
@@ -6227,9 +6124,6 @@ function createShaderProgram(gl, vertex, fragment) {
     event.preventDefault();
     const now=performance.now(),arm=Number(event.key)-1;
     noteInput(now);
-    roamDuration=0;
-    roamVelocity=roamVelocityY=0;
-    nextRoam=now+1800;
     gesture.hit=arm;
     gesture.five=now;
     disturb(...axes[arm],.45);
@@ -6281,7 +6175,6 @@ function createShaderProgram(gl, vertex, fragment) {
     if(event?.type==='pointerup' && grip.rotate && spinDistance>bloom.clientWidth*1.72 && releasedAt-spinAt<450) react('dizzy',releasedAt);
     if(dragged&&!grip.rotate){
       grip.dropped=releasedAt;
-      nextRoam=releasedAt+10000;
       noteInput(releasedAt);
       disturb(contact[0],contact[1],-.36);
     }
