@@ -4,17 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#000">
-  <meta name="description" content="Ken Wong — a collection of experiments in web design, motion, and code.">
-  <title>Ken Wong</title>
+  <meta name="description" content="Ken Wong — designer and creative developer making the web feel alive. WebGL, shaders, motion and sound, guarded by a draggable 3D mascot.">
+  <title>Ken Wong — Designer × Creative Developer</title>
   <link rel="icon" type="image/svg+xml" href="assets/kw.svg?v=white1">
   <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/instrument.woff2" as="font" type="font/woff2" crossorigin>
   <script>document.documentElement.classList.add('opening')</script>
   <link rel="preload" href="assets/night-shield.webp" as="image">
   <link rel="stylesheet" href="style.css?v=controls73">
+  <link href="https://api.fontshare.com/v2/css?f[]=clash-display@500,600,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="portfolio.css?v=1">
   <script defer src="bloom.js?v=eyes105"></script>
   <script defer src="opening.js?v=settle72"></script>
   <script defer src="site.js?v=gaze68"></script>
+  <script defer src="portfolio.js?v=1"></script>
 </head>
 <body>
   <svg id="wakeFx" aria-hidden="true" focusable="false"><circle class="pulseRing" stroke="#ffac61"/><g class="pinion" stroke-dasharray="1 1"><path pathLength="1" stroke-width="1.55" opacity="1" d="M0 0 C26 -6 76 -47 98 -89 Q81 -70 67 -66"/><path pathLength="1" stroke-width="1.4000000000000001" opacity="0.895" d="M0 0 C26 -8 66 -34 88 -76 Q71 -57 57 -53"/><path pathLength="1" stroke-width="1.25" opacity="0.79" d="M0 0 C26 -10 56 -21 78 -63 Q61 -44 47 -40"/><path pathLength="1" stroke-width="1.1" opacity="0.685" d="M0 0 C26 -12 46 -8 68 -50 Q51 -31 37 -27"/><path pathLength="1" stroke-width="0.9500000000000001" opacity="0.5800000000000001" d="M0 0 C26 -14 36 5 58 -37 Q41 -18 27 -14"/><path pathLength="1" stroke-width="0.8" opacity="0.475" d="M0 0 C26 -16 26 18 48 -24 Q31 -5 17 -1"/><g class="embers" fill="#c5f7ff" stroke="none"><circle cx="19" cy="-12" r="0.34"/><circle cx="56" cy="-30" r="0.53"/><circle cx="93" cy="-73" r="0.72"/><circle cx="52" cy="-38" r="0.9100000000000001"/><circle cx="89" cy="-81" r="0.34"/><circle cx="48" cy="-21" r="0.53"/><circle cx="85" cy="-64" r="0.72"/><circle cx="44" cy="-29" r="0.9100000000000001"/><circle cx="81" cy="-72" r="0.34"/><circle cx="40" cy="-12" r="0.53"/><circle cx="77" cy="-55" r="0.72"/><circle cx="36" cy="-20" r="0.9100000000000001"/><circle cx="73" cy="-63" r="0.34"/><circle cx="32" cy="-3" r="0.53"/><circle cx="69" cy="-46" r="0.72"/><circle cx="28" cy="-11" r="0.9100000000000001"/><circle cx="65" cy="-54" r="0.34"/><circle cx="24" cy="6" r="0.53"/><circle cx="61" cy="-37" r="0.72"/></g></g><g class="pinion" stroke-dasharray="1 1"><path pathLength="1" stroke-width="1.55" opacity="1" d="M0 0 C26 -6 76 -47 98 -89 Q81 -70 67 -66"/><path pathLength="1" stroke-width="1.4000000000000001" opacity="0.895" d="M0 0 C26 -8 66 -34 88 -76 Q71 -57 57 -53"/><path pathLength="1" stroke-width="1.25" opacity="0.79" d="M0 0 C26 -10 56 -21 78 -63 Q61 -44 47 -40"/><path pathLength="1" stroke-width="1.1" opacity="0.685" d="M0 0 C26 -12 46 -8 68 -50 Q51 -31 37 -27"/><path pathLength="1" stroke-width="0.9500000000000001" opacity="0.5800000000000001" d="M0 0 C26 -14 36 5 58 -37 Q41 -18 27 -14"/><path pathLength="1" stroke-width="0.8" opacity="0.475" d="M0 0 C26 -16 26 18 48 -24 Q31 -5 17 -1"/><g class="embers" fill="#c5f7ff" stroke="none"><circle cx="19" cy="-12" r="0.34"/><circle cx="56" cy="-30" r="0.53"/><circle cx="93" cy="-73" r="0.72"/><circle cx="52" cy="-38" r="0.9100000000000001"/><circle cx="89" cy="-81" r="0.34"/><circle cx="48" cy="-21" r="0.53"/><circle cx="85" cy="-64" r="0.72"/><circle cx="44" cy="-29" r="0.9100000000000001"/><circle cx="81" cy="-72" r="0.34"/><circle cx="40" cy="-12" r="0.53"/><circle cx="77" cy="-55" r="0.72"/><circle cx="36" cy="-20" r="0.9100000000000001"/><circle cx="73" cy="-63" r="0.34"/><circle cx="32" cy="-3" r="0.53"/><circle cx="69" cy="-46" r="0.72"/><circle cx="28" cy="-11" r="0.9100000000000001"/><circle cx="65" cy="-54" r="0.34"/><circle cx="24" cy="6" r="0.53"/><circle cx="61" cy="-37" r="0.72"/></g></g></svg>
@@ -29,6 +32,9 @@
         <span class="spark" aria-hidden="true"><svg viewBox="0 0 136 70" aria-hidden="true" focusable="false"><path transform="translate(68 242) scale(1 -1)" d="M-62 208Q-42 240 -33 237 -29 234 -57 182 -65 173 -59 188 -44 217 -10 232 9 237 -42 205M-46 203Q-23 220 -16 200 -8 181 14 192 26 196 32 201M-3 206Q5 207 14 217 0 181 24 210 16 182 40 212 43 217 37 214 39 203 62 217" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         <span class="name">Ken Wong</span>
       </h1>
+      <nav class="topnav" aria-label="Sections">
+        <a href="#work">Work</a><a href="#playground">Playground</a><a href="#focus">Focus</a><a href="#contact">Contact</a>
+      </nav>
       <button id="gravity" hidden aria-pressed="false">Tilt</button>
       <button id="sound" aria-pressed="false" aria-label="Sound">
         <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
@@ -36,6 +42,7 @@
       </button>
     </header>
 
+    <p class="eyebrow"><span class="dot" aria-hidden="true"></span> Designer × Creative Developer — open to collabs</p>
     <div class="intro">
       <p>I’m a <strong>designer and developer</strong> who likes making the web <em>feel alive.</em> I play with shaders, sound, and motion to give pixels a little personality.</p>
       <button id="surprise" aria-controls="deck" title="Toggle DJ mode" aria-pressed="false">
@@ -80,7 +87,115 @@
       <path pathLength="1" d="M6 34C14 16 35 1 32 9S10 56 9 53c-1-6 27-33 44-42 11-5-10 10-22 18L20 37C50 17 32 53 63 48c15-2 31-10 39-15"/>
       <path pathLength="1" d="M43 35c10-1 16-12 10-10-5 1-14 15-5 14 6 0 14-10 18-15l-7 13c7-9 20-23 15-12-10 20 10 1 19-4"/>
     </svg>
+
+    <svg class="orbit-badge" viewBox="0 0 132 132" aria-hidden="true"><defs><path id="orbit-circle" d="M66,66 m-52,0 a52,52 0 1,1 104,0 a52,52 0 1,1 -104,0"/></defs><text><textPath href="#orbit-circle">drag it · tap it · hold it · drag it · tap it ·</textPath></text><path d="M66 52v28M54 68l12 12 12-12" stroke="currentColor" fill="none" stroke-width="1.6"/></svg>
+    <div class="mega" aria-hidden="true">KEN <b>WONG</b></div>
+    <div class="hero-meta">
+      <p class="hint"><b>Psst — the mascot is alive.</b> Drag it, tap it to re-light the whole site, hold it for chrome.</p>
+      <div class="scroll-cue" aria-hidden="true"><span>Scroll</span><i></i></div>
+      <p class="clock"><time>IST — India</time></p>
+    </div>
   </main>
+
+
+  <div class="progress" aria-hidden="true"></div>
+
+  <div class="marquee" aria-hidden="true"><div class="marquee-track">
+    <span>Shaders<i>✦</i></span><span>Motion<i>✦</i></span><span>WebGL<i>✦</i></span><span>Sound<i>✦</i></span><span>Interaction<i>✦</i></span><span>Typography<i>✦</i></span>
+    <span>Shaders<i>✦</i></span><span>Motion<i>✦</i></span><span>WebGL<i>✦</i></span><span>Sound<i>✦</i></span><span>Interaction<i>✦</i></span><span>Typography<i>✦</i></span>
+  </div></div>
+
+  <div class="block" id="work">
+    <p class="kicker reveal"><span class="no">01</span> Selected work</p>
+    <h2 class="reveal">Things I built<br>to <em>feel</em> alive</h2>
+    <div class="work-grid">
+      <a class="card card-wide reveal" href="https://github.com/astroxhype/Opalwake" target="_blank" rel="noopener">
+        <span class="spot"></span>
+        <div class="visual v-opal"><div class="glass-row"><span class="glass">Refractive</span><span class="glass round">✦</span><span class="glass">controls</span></div></div>
+        <div class="card-body">
+          <div class="card-meta"><span class="idx">/ 01</span><span>Library — WebGL 2 optics</span></div>
+          <h3>Opalwake <span class="arr">↗</span></h3>
+          <p>Refractive glass controls for the web — spring motion, real WebGL 2 optics and CSS fallbacks. Buttons that bend light, merge like liquid and catch reflections from whatever sits next to them. No framework, no build step.</p>
+          <ul class="tags"><li>WebGL 2</li><li>GLSL</li><li>Spring physics</li><li>Design system</li></ul>
+        </div>
+      </a>
+      <a class="card card-half reveal" href="https://github.com/astroxhype/KenWong" target="_blank" rel="noopener">
+        <span class="spot"></span>
+        <div class="visual v-mascot"><img src="assets/night-shield.webp" alt="The mascot's chrome night-shield visor"></div>
+        <div class="card-body">
+          <div class="card-meta"><span class="idx">/ 02</span><span>This site — mascot engine</span></div>
+          <h3>The Mascot <span class="arr">↗</span></h3>
+          <p>The creature guarding this page: a shader-rendered companion with gaze tracking, RGB lighting modes, a chrome visor it can throw on, and strong opinions about your cursor. Drag it anywhere.</p>
+          <ul class="tags"><li>Shaders</li><li>Character</li><li>60fps</li></ul>
+        </div>
+      </a>
+      <a class="card card-half reveal" href="https://github.com/astroxhype/KW2" target="_blank" rel="noopener">
+        <span class="spot"></span>
+        <div class="visual v-kw2"><span class="kw2-type">KW2</span></div>
+        <div class="card-body">
+          <div class="card-meta"><span class="idx">/ 03</span><span>Experiments — intro &amp; lighting</span></div>
+          <h3>KW2 Lab <span class="arr">↗</span></h3>
+          <p>My late-night lab for cinematic intros: filament text, flight choreography, idle-aware rendering and lighting that sleeps when nobody's watching — so the wow never costs battery.</p>
+          <ul class="tags"><li>Motion</li><li>Performance</li><li>Canvas</li></ul>
+        </div>
+      </a>
+    </div>
+  </div>
+
+  <div class="block" id="playground">
+    <p class="kicker reveal"><span class="no">02</span> Playground</p>
+    <h2 class="reveal">Press things.<br><em>Break</em> things.</h2>
+    <div class="rows reveal">
+      <a class="row" href="manga.html"><span class="no">P.01</span><span class="ttl">Manga intro<span class="sub">The opening sequence, inked like a panel</span></span><span class="go">↗</span></a>
+      <a class="row" href="mercury.html"><span class="no">P.02</span><span class="ttl">Mercury intro<span class="sub">Same flight, liquid-metal mood</span></span><span class="go">↗</span></a>
+      <button class="row" type="button" data-dj><span class="no">P.03</span><span class="ttl">DJ mode<span class="sub">Hand the mascot the decks — shades on</span></span><span class="go">↗</span></button>
+    </div>
+    <div class="chips reveal" role="group" aria-label="Mascot lighting modes">
+      <button class="chip" type="button" data-rgb="1"><b>1</b>Amber</button>
+      <button class="chip" type="button" data-rgb="2"><b>2</b>Spectrum</button>
+      <button class="chip" type="button" data-rgb="3"><b>3</b>Turbine</button>
+      <button class="chip" type="button" data-rgb="4"><b>4</b>Pursuit</button>
+      <button class="chip" type="button" data-rgb="5"><b>5</b>Reactor</button>
+      <button class="chip" type="button" data-rgb="6"><b>6</b>Ice</button>
+      <button class="chip" type="button" data-rgb="7"><b>7</b>Lime</button>
+      <button class="chip" type="button" data-rgb="8"><b>8</b>Crimson</button>
+    </div>
+    <p class="chips-note reveal">Every mode re-lights this entire page — the accent colour is the mascot's, not the stylesheet's.</p>
+  </div>
+
+  <div class="block" id="focus">
+    <p class="kicker reveal"><span class="no">03</span> Areas of focus</p>
+    <div class="focus-list reveal">
+      <div><span class="no">01</span><span class="what">Creative development</span><span class="how">Portfolios &amp; product sites with a pulse</span></div>
+      <div><span class="no">02</span><span class="what">WebGL &amp; shaders</span><span class="how">GLSL, Canvas 2D, SVG — whatever bends light best</span></div>
+      <div><span class="no">03</span><span class="what">Motion &amp; interaction</span><span class="how">Springs, choreography, micro-feel</span></div>
+      <div><span class="no">04</span><span class="what">Sound</span><span class="how">Web Audio API — interfaces you can hear</span></div>
+      <div><span class="no">05</span><span class="what">Performance</span><span class="how">60fps caps, idle sleep, cool phones</span></div>
+    </div>
+  </div>
+
+  <div class="block">
+    <p class="kicker reveal"><span class="no">04</span> Manifesto</p>
+    <p class="manifesto reveal">Most websites are <strong>documents.</strong> I like building <em>creatures</em> — pages that notice you, react to you, and occasionally show off. If it doesn't make someone say <strong>“wait, how?”</strong> — it's not done yet.</p>
+  </div>
+
+  <footer id="contact">
+    <div class="foot-in">
+      <p class="kicker reveal"><span class="no">05</span> Contact</p>
+      <h2 class="reveal">Let's make<br>the web <em>feel alive</em></h2>
+      <div class="foot-links reveal">
+        <a href="mailto:strxnger786@gmail.com">strxnger786@gmail.com ↗</a>
+        <a href="https://github.com/astroxhype" target="_blank" rel="noopener">GitHub ↗</a>
+        <a href="https://x.com/keonae_sen" target="_blank" rel="noopener">X — @keonae_sen ↗</a>
+        <button type="button" data-copy-discord>Discord — keonaesen</button>
+      </div>
+      <div class="foot-base">
+        <span>© 2026 Ken Wong — built with shaders &amp; stubbornness</span>
+        <span class="clock"><time>IST — India</time></span>
+        <button type="button" data-top>Back to top ↑</button>
+      </div>
+    </div>
+  </footer>
 
   <!-- Add src="assets/music.mp3" to the audio tag and set BPM and first beat offset (seconds). -->
   <audio id="dj-track" loop preload="none" data-bpm="120" data-offset="0"></audio>
